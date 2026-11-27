@@ -1,0 +1,96 @@
+import { z } from "zod";
+
+const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const isoOffsetRegex =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export const IsoDateTimeSchema = z
+  .string()
+  .regex(isoOffsetRegex, "Expected ISO-8601 datetime with timezone offset");
+
+export const WorkoutEntrySchema = z.object({
+  type: z.string().min(1).max(64),
+  durationMin: z.number().min(0).max(1440),
+  distanceKm: z.number().min(0).max(300),
+  avgHr: z.number().min(30).max(240),
+  perceivedExertion: z.number().min(0).max(10),
+  timestamp: IsoDateTimeSchema,
+});
+
+export const HealthSyncPayloadSchema = z.object({
+  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD"),
+  sleep: z.object({
+    totalMinutes: z.number().int().min(0).max(1440),
+    deepMinutes: z.number().int().min(0).max(1440),
+    remMinutes: z.number().int().min(0).max(1440),
+    efficiencyScore: z.number().min(0).max(100),
+  }),
+  heart: z.object({
+    restingHr: z.number().int().min(25).max(200),
+    hrvRmssd: z.number().min(0).max(300).nullable(),
+  }),
+  workouts: z.array(WorkoutEntrySchema),
+  nutrition: z.object({
+    caloriesKcal: z.number().int().min(0).max(15000),
+    carbsG: z.number().min(0).max(2000),
+    proteinG: z.number().min(0).max(1000),
+    fatG: z.number().min(0).max(1000),
+    waterMl: z.number().int().min(0).max(20000),
+    lastMealTimestamp: IsoDateTimeSchema.nullable(),
+  }),
+  body: z.object({
+    weightKg: z.number().min(30).max(250),
+  }),
+});
+
+export const ProposedCalendarEventSchema = z.object({
+  title: z.string().min(1).max(140),
+  description: z.string().min(1).max(1000),
+  startIso: IsoDateTimeSchema,
+  endIso: IsoDateTimeSchema,
+  category: z.enum(["RUN", "MEAL", "RECOVERY"]),
+});
+
+export const RunDecisionSchema = z.object({
+  action: z.enum(["QUALITY_RUN", "EASY_RUN", "ACTIVE_RECOVERY", "REST"]),
+  title: z.string().min(1).max(140),
+  targetDistanceKm: z.number().min(0).max(60),
+  targetDurationMin: z.number().int().min(0).max(360),
+  targetPaceMinKm: z.string().min(1).max(32),
+  recommendedSlot: z
+    .object({
+      startIso: IsoDateTimeSchema,
+      endIso: IsoDateTimeSchema,
+    })
+    .nullable(),
+  rationale: z.string().min(1).max(1200),
+});
+
+export const NutritionPlanSchema = z.object({
+  adjustedCaloriesKcal: z.number().int().min(0).max(10000),
+  remainingCarbsG: z.number().min(0).max(1500),
+  remainingProteinG: z.number().min(0).max(500),
+  remainingFatG: z.number().min(0).max(500),
+  preRunFueling: z.string().min(1).max(500),
+  nextMealAdvice: z.string().min(1).max(500),
+});
+
+export const DailyPlanOutputSchema = z.object({
+  verdictColor: z.enum(["GREEN", "YELLOW", "RED"]),
+  runDecision: RunDecisionSchema,
+  nutritionPlan: NutritionPlanSchema,
+  proposedCalendarEvents: z.array(ProposedCalendarEventSchema).max(6),
+});
+
+export const DecisionGenerateRequestSchema = z
+  .object({
+    date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+  })
+  .optional();
+
+export const CalendarApproveRequestSchema = z
+  .object({
+    date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+    events: z.array(ProposedCalendarEventSchema).max(6).optional(),
+  })
+  .optional();

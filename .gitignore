@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Next.js build artifacts
+.next/
+out/
+next-env.d.ts
+
+# Environment files
+.env
+.env.local
+.env*.local
+
+# Git worktrees
+.worktrees/
+
+# Test / TS / OS
+coverage/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
