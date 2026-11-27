@@ -109,6 +109,31 @@ export interface CalendarEventSummary {
   endIso: string;
   location?: string;
   isLifeOS: boolean;
+  calendarName?: string;
+  source?: "google" | "ical";
+}
+
+export type TodoCategory = "STUDIO" | "CORSA" | "SALUTE" | "PERSONALE";
+
+export type TodoPriority = "HIGH" | "MEDIUM" | "LOW";
+
+export interface TodoRow {
+  id: string;
+  title: string;
+  category: TodoCategory;
+  priority: TodoPriority;
+  due_date: string | null;
+  completed: boolean;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface IcalFeedRow {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  created_at: string;
 }
 
 export interface DecisionStateVector {
@@ -272,6 +297,8 @@ export interface DashboardDataResponse {
   biometricsHistory: BiometricsDailyRow[];
   nutritionHistory: NutritionLogRow[];
   workoutsHistory: WorkoutLogRow[];
+  todos: TodoRow[];
+  icalFeeds: IcalFeedRow[];
   planRecord: {
     stateVector: DecisionStateVector;
     plan: DailyPlanOutput;

@@ -30,12 +30,14 @@ import { NutritionFuelCard } from "@/components/NutritionFuelCard";
 import { NutritionHistoryPanel } from "@/components/NutritionHistoryPanel";
 import { OverviewKpiStrip } from "@/components/OverviewKpiStrip";
 import { StickyApproveBar } from "@/components/StickyApproveBar";
+import { TodosPanel } from "@/components/TodosPanel";
 import { UnifiedTimeline } from "@/components/UnifiedTimeline";
 import { WorkoutsPanel } from "@/components/WorkoutsPanel";
 
 type HubViewTab =
   | "all"
   | "plan"
+  | "todos"
   | "workouts"
   | "biometrics"
   | "nutrition";
@@ -48,6 +50,7 @@ interface ToastBanner {
 const VIEW_TABS: ReadonlyArray<{ id: HubViewTab; label: string }> = [
   { id: "all", label: "Tutto" },
   { id: "plan", label: "Piano & Agenda" },
+  { id: "todos", label: "To-Do" },
   { id: "workouts", label: "Allenamenti" },
   { id: "biometrics", label: "Biometria" },
   { id: "nutrition", label: "Nutrizione" },
@@ -670,11 +673,14 @@ export function DashboardClient() {
                     <UnifiedTimeline
                       existingCalendarEvents={data.existingCalendarEvents}
                       proposedEvents={proposedEvents}
+                      icalFeeds={data.icalFeeds}
                       approvedOnCalendar={
                         data.planRecord?.approvedOnCalendar ?? false
                       }
                       calendarConnected={data.calendarConnected}
                       onRemoveProposed={handleRemoveProposed}
+                      onRefresh={loadToday}
+                      onNotify={notify}
                     />
 
                     <WorkoutsPanel
@@ -686,6 +692,13 @@ export function DashboardClient() {
                   </div>
 
                   <div className="space-y-4 lg:col-span-5">
+                    <TodosPanel
+                      defaultDate={data.date}
+                      todos={data.todos}
+                      onRefresh={loadToday}
+                      onNotify={notify}
+                    />
+
                     {data.planRecord && (
                       <NutritionFuelCard
                         nutritionBalance={
@@ -725,13 +738,25 @@ export function DashboardClient() {
                   <UnifiedTimeline
                     existingCalendarEvents={data.existingCalendarEvents}
                     proposedEvents={proposedEvents}
+                    icalFeeds={data.icalFeeds}
                     approvedOnCalendar={
                       data.planRecord?.approvedOnCalendar ?? false
                     }
                     calendarConnected={data.calendarConnected}
                     onRemoveProposed={handleRemoveProposed}
+                    onRefresh={loadToday}
+                    onNotify={notify}
                   />
                 </div>
+              )}
+
+              {activeTab === "todos" && (
+                <TodosPanel
+                  defaultDate={data.date}
+                  todos={data.todos}
+                  onRefresh={loadToday}
+                  onNotify={notify}
+                />
               )}
 
               {activeTab === "workouts" && (

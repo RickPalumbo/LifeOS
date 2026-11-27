@@ -11,7 +11,9 @@ import type {
   DailyPlanRow,
   DashboardDataResponse,
   DecisionSource,
+  IcalFeedRow,
   NutritionLogRow,
+  TodoRow,
   WorkoutLogRow,
 } from "@/types/lifeos";
 
@@ -90,34 +92,51 @@ export async function GET(request: Request): Promise<NextResponse> {
       }
     };
 
-    const [planRes, biometricsRes, nutritionRes, workoutsRes, calendarResult] =
-      await Promise.all([
-        supabase
-          .from("daily_plans")
-          .select("*")
-          .eq("date", date)
-          .maybeSingle(),
-        supabase
-          .from("biometrics_daily")
-          .select("*")
-          .lte("date", date)
-          .order("date", { ascending: false })
-          .limit(28),
-        supabase
-          .from("nutrition_logs")
-          .select("*")
-          .lte("date", date)
-          .order("date", { ascending: false })
-          .limit(14),
-        supabase
-          .from("workouts_log")
-          .select("*")
-          .lte("date", date)
-          .order("date", { ascending: false })
-          .order("performed_at", { ascending: false })
-          .limit(40),
-        safeGetEvents(),
-      ]);
+    const [
+      planRes,
+      biometricsRes,
+      nutritionRes,
+      workoutsRes,
+      todosRes,
+      icalFeedsRes,
+      calendarResult,
+    ] = await Promise.all([
+      supabase
+        .from("daily_plans")
+        .select("*")
+        .eq("date", date)
+        .maybeSingle(),
+      supabase
+        .from("biometrics_daily")
+        .select("*")
+        .lte("date", date)
+        .order("date", { ascending: false })
+        .limit(28),
+      supabase
+        .from("nutrition_logs")
+        .select("*")
+        .lte("date", date)
+        .order("date", { ascending: false })
+        .limit(14),
+      supabase
+        .from("workouts_log")
+        .select("*")
+        .lte("date", date)
+        .order("date", { ascending: false })
+        .order("performed_at", { ascending: false })
+        .limit(40),
+      supabase
+        .from("todos")
+        .select("*")
+        .order("completed", { ascending: true })
+        .order("due_date", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("ical_feeds")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      safeGetEvents(),
+    ]);
 
     if (planRes.error) {
       return NextResponse.json(
@@ -148,6 +167,24 @@ export async function GET(request: Request): Promise<NextResponse> {
       return NextResponse.json(
         {
           error: `Errore lettura workouts_log: ${workoutsRes.error.message}`,
+        },
+        { status: 500 }
+      );
+    }
+
+    if (todosRes.error) {
+      return NextResponse.json(
+        {
+          error: `Errore lettura todos: ${todosRes.error.message}`,
+        },
+        { status: 500 }
+      );
+    }
+
+    if (icalFeedsRes.error) {
+      return NextResponse.json(
+        {
+          error: `Errore lettura ical_feeds: ${icalFeedsRes.error.message}`,
         },
         { status: 500 }
       );
@@ -188,6 +225,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       biometricsHistory,
       nutritionHistory,
       workoutsHistory,
+      todos: (todosRes.data ?? []) as TodoRow[],
+      icalFeeds: (icalFeedsRes.data ?? []) as IcalFeedRow[],
       planRecord: planRow
         ? {
             stateVector: planRow.state_vector,

@@ -127,3 +127,33 @@ export const ManualBiometricsInputSchema = z.object({
   hrvRmssd: z.number().min(0).max(300).nullable(),
   weightKg: z.number().min(30).max(250),
 });
+
+export const TodoCreateSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  category: z.enum(["STUDIO", "CORSA", "SALUTE", "PERSONALE"]).default("PERSONALE"),
+  priority: z.enum(["HIGH", "MEDIUM", "LOW"]).default("MEDIUM"),
+  dueDate: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").nullable().optional(),
+});
+
+export const TodoUpdateSchema = z
+  .object({
+    completed: z.boolean().optional(),
+    title: z.string().trim().min(1).max(160).optional(),
+    category: z.enum(["STUDIO", "CORSA", "SALUTE", "PERSONALE"]).optional(),
+    priority: z.enum(["HIGH", "MEDIUM", "LOW"]).optional(),
+    dueDate: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").nullable().optional(),
+  })
+  .refine(
+    (obj) =>
+      obj.completed !== undefined ||
+      obj.title !== undefined ||
+      obj.category !== undefined ||
+      obj.priority !== undefined ||
+      obj.dueDate !== undefined,
+    { message: "At least one field must be provided." }
+  );
+
+export const IcalFeedCreateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  url: z.string().trim().min(8).max(1000),
+});

@@ -1,6 +1,7 @@
 import { google } from "googleapis";
 import { cookies } from "next/headers";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { fetchAllIcalFeedEventsForDate } from "@/lib/ical";
 import { getSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { buildRomeIso, getUserTimeZone } from "@/lib/time";
 import type {
@@ -421,11 +422,34 @@ async function getAuthenticatedOAuth2Client(): Promise<AuthenticatedClientHandle
   };
 }
 
+function deduplicateAndSortEvents(
+  events: CalendarEventSummary[]
+): CalendarEventSummary[] {
+  const seen = new Set<string>();
+  const unique: CalendarEventSummary[] = [];
+
+  for (const ev of events) {
+    const dedupKey = `${ev.summary.trim().toLowerCase()}|${new Date(ev.startIso).getTime()}|${new Date(ev.endIso).getTime()}`;
+    if (seen.has(dedupKey)) {
+      continue;
+    }
+    seen.add(dedupKey);
+    unique.push(ev);
+  }
+
+  return unique.sort(
+    (a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime()
+  );
+}
+
 export async function getTodayEvents(
   date: string
 ): Promise<CalendarEventsResult> {
+  const icalEventsPromise = fetchAllIcalFeedEventsForDate(date);
+
   if (!isGoogleOAuthConfigured()) {
-    return { connected: false, events: [] };
+    const icalEvents = await icalEventsPromise;
+    return { connected: false, events: deduplicateAndSortEvents(icalEvents) };
   }
 
   let handle: AuthenticatedClientHandle | null = null;
@@ -433,7 +457,8 @@ export async function getTodayEvents(
   try {
     handle = await getAuthenticatedOAuth2Client();
     if (!handle) {
-      return { connected: false, events: [] };
+      const icalEvents = await icalEventsPromise;
+      return { connected: false, events: deduplicateAndSortEvents(icalEvents) };
     }
 
     const timeZone = getUserTimeZone();
@@ -442,53 +467,107 @@ export async function getTodayEvents(
       auth: handle.oauth2Client,
     });
 
-    const response = await calendar.events.list({
-      calendarId: "primary",
-      timeMin: buildRomeIso(date, 0, 0, 0),
-      timeMax: buildRomeIso(date, 23, 59, 59),
-      singleEvents: true,
-      orderBy: "startTime",
-      timeZone,
-    });
+    const timeMin = buildRomeIso(date, 0, 0, 0);
+    const timeMax = buildRomeIso(date, 23, 59, 59);
+
+    interface TargetCalendar {
+      id: string;
+      name: string;
+    }
+
+    let targetCalendars: TargetCalendar[] = [
+      { id: "primary", name: "Principale" },
+    ];
+
+    try {
+      const calListRes = await calendar.calendarList.list({
+        minAccessRole: "reader",
+        maxResults: 50,
+      });
+      const listed = (calListRes.data.items ?? []).filter(
+        (cal) =>
+          Boolean(cal.id) &&
+          cal.selected !== false &&
+          !cal.hidden &&
+          !cal.deleted
+      );
+      if (listed.length > 0) {
+        targetCalendars = listed.map((cal) => ({
+          id: cal.id!,
+          name: cal.primary ? "Principale" : (cal.summaryOverride || cal.summary || cal.id!),
+        }));
+      }
+    } catch {
+      // Fall back to primary calendar if calendarList query fails
+    }
+
+    const [calendarFetches, icalEvents] = await Promise.all([
+      Promise.allSettled(
+        targetCalendars.map(async (cal) => {
+          const response = await calendar.events.list({
+            calendarId: cal.id,
+            timeMin,
+            timeMax,
+            singleEvents: true,
+            orderBy: "startTime",
+            timeZone,
+          });
+          return { cal, items: response.data.items ?? [] };
+        })
+      ),
+      icalEventsPromise,
+    ]);
 
     await handle.flushPendingPersistence();
 
-    const items = response.data.items ?? [];
-    const events: CalendarEventSummary[] = [];
+    const googleEvents: CalendarEventSummary[] = [];
 
-    for (const item of items) {
-      const startRaw = item.start?.dateTime ?? item.start?.date;
-      if (!startRaw) {
+    for (const outcome of calendarFetches) {
+      if (outcome.status !== "fulfilled") {
+        if (isInvalidGrantError(outcome.reason)) {
+          throw outcome.reason;
+        }
         continue;
       }
 
-      const summary = item.summary ?? "(Untitled)";
-      const isAllDay = !item.start?.dateTime && Boolean(item.start?.date);
-      const startIso = isAllDay
-        ? buildRomeIso(date, 0, 0)
-        : (item.start?.dateTime ?? buildRomeIso(date, 0, 0));
-      const endIso = isAllDay
-        ? buildRomeIso(date, 23, 59)
-        : (item.end?.dateTime ?? item.end?.date ?? buildRomeIso(date, 23, 59));
+      const { cal, items } = outcome.value;
+      for (const item of items) {
+        const startRaw = item.start?.dateTime ?? item.start?.date;
+        if (!startRaw) {
+          continue;
+        }
 
-      events.push({
-        id: item.id ?? `${startIso}-${summary}`,
-        summary,
-        startIso,
-        endIso,
-        ...(item.location ? { location: item.location } : {}),
-        isLifeOS: summary.startsWith("[LifeOS]"),
-      });
+        const summary = item.summary ?? "(Untitled)";
+        const isAllDay = !item.start?.dateTime && Boolean(item.start?.date);
+        const startIso = isAllDay
+          ? buildRomeIso(date, 0, 0)
+          : (item.start?.dateTime ?? buildRomeIso(date, 0, 0));
+        const endIso = isAllDay
+          ? buildRomeIso(date, 23, 59)
+          : (item.end?.dateTime ?? item.end?.date ?? buildRomeIso(date, 23, 59));
+
+        googleEvents.push({
+          id: `${cal.id}-${item.id ?? `${startIso}-${summary}`}`,
+          summary,
+          startIso,
+          endIso,
+          ...(item.location ? { location: item.location } : {}),
+          isLifeOS: summary.startsWith("[LifeOS]"),
+          calendarName: cal.name,
+          source: "google",
+        });
+      }
     }
 
     return {
       connected: true,
-      events,
+      events: deduplicateAndSortEvents([...googleEvents, ...icalEvents]),
     };
   } catch (err) {
     if (isInvalidGrantError(err)) {
       await clearStoredGoogleTokens();
-      return { connected: false, events: [] };
+      const icalEvents = await icalEventsPromise;
+      return { connected: false, events: deduplicateAndSortEvents(icalEvents) };
     }
     throw err;
   }

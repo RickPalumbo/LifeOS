@@ -949,6 +949,24 @@ describe("Unified Hub API Routes (/api/workouts, /api/logs/*, /api/decision/toda
             }),
           };
         }
+        if (table === "todos") {
+          return {
+            select: () => ({
+              order: () => ({
+                order: () => ({
+                  order: vi.fn().mockResolvedValue({ data: [], error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "ical_feeds") {
+          return {
+            select: () => ({
+              order: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          };
+        }
         throw new Error(`Unexpected table: ${table}`);
       },
     });
