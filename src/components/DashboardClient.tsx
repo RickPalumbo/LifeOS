@@ -7,6 +7,7 @@ import {
   CalendarCheck2,
   CheckCircle2,
   Cpu,
+  LayoutGrid,
   Link2,
   LogOut,
   RefreshCw,
@@ -23,15 +24,34 @@ import type {
   ProposedCalendarEvent,
 } from "@/types/lifeos";
 import { getTodayDateString } from "@/lib/time";
+import { BiometricsHistoryPanel } from "@/components/BiometricsHistoryPanel";
 import { HeroVerdictCard } from "@/components/HeroVerdictCard";
 import { NutritionFuelCard } from "@/components/NutritionFuelCard";
-import { UnifiedTimeline } from "@/components/UnifiedTimeline";
+import { NutritionHistoryPanel } from "@/components/NutritionHistoryPanel";
+import { OverviewKpiStrip } from "@/components/OverviewKpiStrip";
 import { StickyApproveBar } from "@/components/StickyApproveBar";
+import { UnifiedTimeline } from "@/components/UnifiedTimeline";
+import { WorkoutsPanel } from "@/components/WorkoutsPanel";
+
+type HubViewTab =
+  | "all"
+  | "plan"
+  | "workouts"
+  | "biometrics"
+  | "nutrition";
 
 interface ToastBanner {
   type: "success" | "error" | "info";
   message: string;
 }
+
+const VIEW_TABS: ReadonlyArray<{ id: HubViewTab; label: string }> = [
+  { id: "all", label: "Tutto" },
+  { id: "plan", label: "Piano & Agenda" },
+  { id: "workouts", label: "Allenamenti" },
+  { id: "biometrics", label: "Biometria" },
+  { id: "nutrition", label: "Nutrizione" },
+];
 
 function formatItalianDate(dateStr: string): string {
   const parsed = new Date(`${dateStr}T12:00:00Z`);
@@ -84,12 +104,21 @@ export function DashboardClient() {
   const [proposedEvents, setProposedEvents] = useState<ProposedCalendarEvent[]>(
     []
   );
+  const [activeTab, setActiveTab] = useState<HubViewTab>("all");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [isDisconnecting, setIsDisconnecting] = useState<boolean>(false);
+  const [isAddingWater, setIsAddingWater] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [banner, setBanner] = useState<ToastBanner | null>(null);
+
+  const notify = useCallback(
+    (type: ToastBanner["type"], message: string) => {
+      setBanner({ type, message });
+    },
+    []
+  );
 
   const loadToday = useCallback(async () => {
     setLoadError(null);
@@ -201,6 +230,48 @@ export function DashboardClient() {
     setProposedEvents((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
+  const handleQuickAddWater = useCallback(
+    async (ml: number) => {
+      if (!data) return;
+      setIsAddingWater(true);
+      try {
+        const response = await fetch("/api/logs/nutrition", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            date: data.date,
+            mode: "add",
+            caloriesKcal: 0,
+            carbsG: 0,
+            proteinG: 0,
+            fatG: 0,
+            waterMl: ml,
+            updateLastMeal: false,
+          }),
+        });
+        if (!response.ok) {
+          const msg = await extractErrorMessage(
+            response,
+            "Errore aggiornamento idratazione"
+          );
+          throw new Error(msg);
+        }
+        notify("success", `+${ml} ml d'acqua registrati.`);
+        await loadToday();
+      } catch (err) {
+        notify(
+          "error",
+          err instanceof Error
+            ? err.message
+            : "Errore durante l'aggiunta d'acqua."
+        );
+      } finally {
+        setIsAddingWater(false);
+      }
+    },
+    [data, loadToday, notify]
+  );
+
   const handleApproveCalendar = useCallback(async () => {
     if (!data) return;
     setIsApproving(true);
@@ -236,7 +307,9 @@ export function DashboardClient() {
       setBanner({
         type: "success",
         message: `${result.insertedCount} ${
-          result.insertedCount === 1 ? "blocco sincronizzato" : "blocchi sincronizzati"
+          result.insertedCount === 1
+            ? "blocco sincronizzato"
+            : "blocchi sincronizzati"
         } su Google Calendar.`,
       });
       await loadToday();
@@ -288,9 +361,124 @@ export function DashboardClient() {
     data?.activeModel ?? "perplexity/decider-v1.3:free"
   );
 
+  const renderPlanHeroOrPrompt = () => {
+    if (!data) return null;
+
+    if (!data.hasBiometrics) {
+      return (
+        <section className="rounded-2xl border border-zinc-800 bg-[#18181B] p-6 shadow-xl">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <Smartphone className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 text-lg font-bold tracking-tight text-zinc-50">
+            Sincronizza o inserisci i dati biometrici di oggi
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
+            LifeOS non ha ancora ricevuto i dati di sonno, frequenza cardiaca a
+            riposo e carico per{" "}
+            <span className="font-mono text-zinc-100">{data.date}</span>. Puoi
+            inviarli da Health Connect, eseguire il seed oppure aggiornarli dal
+            pannello Biometria qui sotto.
+          </p>
+
+          <div className="mt-4 space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 text-xs text-zinc-300">
+            <div className="flex items-start gap-2.5">
+              <Smartphone
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold text-zinc-100">
+                  1. Da Android Health Connect / Tasker / Automate
+                </p>
+                <p className="mt-0.5 text-zinc-400">
+                  Invia un payload JSON autenticato a{" "}
+                  <code className="font-mono text-emerald-300">
+                    POST /api/sync/health
+                  </code>{" "}
+                  con header{" "}
+                  <code className="font-mono text-zinc-200">
+                    Authorization: Bearer &lt;HEALTH_SYNC_API_KEY&gt;
+                  </code>
+                  .
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 border-t border-zinc-800/80 pt-3">
+              <Terminal
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold text-zinc-100">
+                  2. Seed locale di test (28 giorni di storico)
+                </p>
+                <p className="mt-0.5 text-zinc-400">
+                  Esegui{" "}
+                  <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-amber-300">
+                    npm run seed:health
+                  </code>{" "}
+                  per popolare biometrica, allenamenti e nutrizione di prova.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    if (data.planRecord === null) {
+      return (
+        <section className="rounded-2xl border border-emerald-500/30 bg-[#18181B] p-6 shadow-xl">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h2 className="mt-4 text-lg font-bold tracking-tight text-zinc-50">
+            Biometria pronta — Genera il piano di oggi
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
+            I dati di recupero e nutrizione per{" "}
+            <span className="font-mono text-zinc-100">{data.date}</span> sono
+            disponibili. Avvia il motore decisionale per calcolare Readiness,
+            ACWR, meteo a Milano e finestra migliore in agenda.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void handleGeneratePlan()}
+            disabled={isGenerating}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-zinc-950 shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isGenerating ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>
+              {isGenerating
+                ? "Generazione Piano in corso…"
+                : "Genera Piano di Oggi"}
+            </span>
+          </button>
+        </section>
+      );
+    }
+
+    return (
+      <HeroVerdictCard
+        verdictColor={data.planRecord.plan.verdictColor}
+        runDecision={data.planRecord.plan.runDecision}
+        readinessScore={data.planRecord.stateVector.readinessScore}
+        acwr={data.planRecord.stateVector.acwr}
+        candidateSlots={data.planRecord.stateVector.candidateSlots}
+        weatherSummary={data.planRecord.stateVector.weatherSummary}
+      />
+    );
+  };
+
   return (
     <div className="min-h-dvh bg-[#09090B] text-zinc-50 pt-safe">
-      <div className="mx-auto w-full max-w-2xl px-4 pt-5 pb-sticky-bar">
+      <div className="mx-auto w-full max-w-5xl px-4 pt-5 pb-sticky-bar">
         {/* Header */}
         <header className="space-y-3 border-b border-zinc-800/70 pb-4">
           <div className="flex items-start justify-between gap-3">
@@ -300,7 +488,7 @@ export function DashboardClient() {
                   <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
                 <span className="font-mono text-xs font-bold tracking-widest text-emerald-400 uppercase">
-                  LifeOS
+                  LifeOS · Hub Personale
                 </span>
               </div>
               <h1 className="mt-1 text-xl font-bold capitalize tracking-tight text-zinc-50 sm:text-2xl">
@@ -324,39 +512,65 @@ export function DashboardClient() {
             </button>
           </div>
 
-          {/* Status Pills Row */}
-          <div className="flex flex-wrap items-center gap-2">
-            {data?.calendarConnected ? (
-              <div className="inline-flex items-center overflow-hidden rounded-full border border-emerald-500/35 bg-emerald-500/10 text-xs">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 font-medium text-emerald-300">
-                  <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Calendar Connesso</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleDisconnectCalendar()}
-                  disabled={isDisconnecting}
-                  title="Disconnetti Google Calendar"
-                  aria-label="Disconnetti Google Calendar"
-                  className="border-l border-emerald-500/25 px-2 py-1 text-emerald-200/75 transition hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-50"
+          {/* Status Pills + Hub Filter Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {data?.calendarConnected ? (
+                <div className="inline-flex items-center overflow-hidden rounded-full border border-emerald-500/35 bg-emerald-500/10 text-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 font-medium text-emerald-300">
+                    <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Calendar Connesso</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDisconnectCalendar()}
+                    disabled={isDisconnecting}
+                    title="Disconnetti Google Calendar"
+                    aria-label="Disconnetti Google Calendar"
+                    className="border-l border-emerald-500/25 px-2 py-1 text-emerald-200/75 transition hover:bg-rose-500/20 hover:text-rose-200 disabled:opacity-50"
+                  >
+                    <LogOut className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <a
+                  href="/api/auth/google"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
                 >
-                  <LogOut className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            ) : (
-              <a
-                href="/api/auth/google"
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
-              >
-                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Connetti Calendar</span>
-              </a>
-            )}
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Connetti Calendar</span>
+                </a>
+              )}
 
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-[#18181B] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-300">
-              <Cpu className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-              <span>{modelBadge}</span>
-            </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-[#18181B] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-300">
+                <Cpu className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                <span>{modelBadge}</span>
+              </span>
+            </div>
+
+            <nav
+              aria-label="Filtra sezioni dashboard"
+              className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-800 bg-[#18181B] p-1"
+            >
+              <LayoutGrid
+                className="mx-1.5 h-3.5 w-3.5 text-zinc-500"
+                aria-hidden="true"
+              />
+              {VIEW_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    activeTab === tab.id
+                      ? "bg-emerald-500 text-zinc-950"
+                      : "text-zinc-400 hover:text-zinc-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
           </div>
         </header>
 
@@ -399,13 +613,20 @@ export function DashboardClient() {
           </div>
         )}
 
-        {/* Main Content */}
+        {/* Main Hub Content */}
         <main className="mt-5 space-y-4">
           {isLoading ? (
             <div className="space-y-4" aria-busy="true" aria-label="Caricamento">
-              <div className="h-60 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
-              <div className="h-52 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
-              <div className="h-44 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="h-24 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
+                <div className="h-24 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
+                <div className="h-24 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
+                <div className="h-24 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B]" />
+              </div>
+              <div className="grid gap-4 lg:grid-cols-12">
+                <div className="h-64 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B] lg:col-span-7" />
+                <div className="h-64 animate-pulse rounded-2xl border border-zinc-800/80 bg-[#18181B] lg:col-span-5" />
+              </div>
             </div>
           ) : loadError ? (
             <section className="rounded-2xl border border-rose-500/35 bg-[#18181B] p-6 text-center">
@@ -429,134 +650,133 @@ export function DashboardClient() {
                 <span>Riprova</span>
               </button>
             </section>
-          ) : data && !data.hasBiometrics ? (
-            <section className="rounded-2xl border border-zinc-800 bg-[#18181B] p-6 shadow-xl">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-                <Smartphone className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <h2 className="mt-4 text-lg font-bold tracking-tight text-zinc-50">
-                Sincronizza i dati biometrici di oggi
-              </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-                LifeOS non ha ancora ricevuto i dati di sonno, frequenza
-                cardiaca a riposo e carico da Android Health Connect per{" "}
-                <span className="font-mono text-zinc-100">{data.date}</span>.
-              </p>
-
-              <div className="mt-4 space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 text-xs text-zinc-300">
-                <div className="flex items-start gap-2.5">
-                  <Smartphone
-                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="font-semibold text-zinc-100">
-                      1. Da Android Health Connect / Tasker / Automate
-                    </p>
-                    <p className="mt-0.5 text-zinc-400">
-                      Invia un payload JSON autenticato a{" "}
-                      <code className="font-mono text-emerald-300">
-                        POST /api/sync/health
-                      </code>{" "}
-                      con header{" "}
-                      <code className="font-mono text-zinc-200">
-                        Authorization: Bearer &lt;HEALTH_SYNC_API_KEY&gt;
-                      </code>
-                      .
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-2.5 border-t border-zinc-800/80 pt-3">
-                  <Terminal
-                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="font-semibold text-zinc-100">
-                      2. Seed locale di test (28 giorni di storico)
-                    </p>
-                    <p className="mt-0.5 text-zinc-400">
-                      Esegui{" "}
-                      <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-amber-300">
-                        npm run seed:health
-                      </code>{" "}
-                      per popolare biometrica e nutrizione di prova.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsLoading(true);
-                  void loadToday();
-                }}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-bold text-zinc-100 transition hover:border-emerald-500/40 hover:bg-zinc-800"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Ricontrolla Sincronizzazione</span>
-              </button>
-            </section>
-          ) : data && data.planRecord === null ? (
-            <section className="rounded-2xl border border-emerald-500/30 bg-[#18181B] p-6 shadow-xl">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
-                <Sparkles className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <h2 className="mt-4 text-lg font-bold tracking-tight text-zinc-50">
-                Biometria pronta — Genera il piano di oggi
-              </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">
-                I dati di recupero e nutrizione per{" "}
-                <span className="font-mono text-zinc-100">{data.date}</span> sono
-                disponibili. Avvia il motore decisionale per calcolare
-                Readiness, ACWR, meteo a Milano e finestra migliore in agenda.
-              </p>
-
-              <button
-                type="button"
-                onClick={() => void handleGeneratePlan()}
-                disabled={isGenerating}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-zinc-950 shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${isGenerating ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {isGenerating
-                    ? "Generazione Piano in corso…"
-                    : "Genera Piano di Oggi"}
-                </span>
-              </button>
-            </section>
-          ) : data && data.planRecord ? (
+          ) : data ? (
             <>
-              <HeroVerdictCard
-                verdictColor={data.planRecord.plan.verdictColor}
-                runDecision={data.planRecord.plan.runDecision}
-                readinessScore={data.planRecord.stateVector.readinessScore}
-                acwr={data.planRecord.stateVector.acwr}
-                candidateSlots={data.planRecord.stateVector.candidateSlots}
-                weatherSummary={data.planRecord.stateVector.weatherSummary}
+              <OverviewKpiStrip
+                date={data.date}
+                todayBiometrics={data.todayBiometrics}
+                todayNutrition={data.todayNutrition}
+                biometricsHistory={data.biometricsHistory}
+                workoutsHistory={data.workoutsHistory}
+                isAddingWater={isAddingWater}
+                onQuickAddWater={(ml) => void handleQuickAddWater(ml)}
               />
 
-              <NutritionFuelCard
-                nutritionBalance={data.planRecord.stateVector.nutritionBalance}
-                nutritionPlan={data.planRecord.plan.nutritionPlan}
-                digestiveLockUntil={
-                  data.planRecord.stateVector.digestiveLockUntil
-                }
-              />
+              {activeTab === "all" && (
+                <div className="grid items-start gap-4 lg:grid-cols-12">
+                  <div className="space-y-4 lg:col-span-7">
+                    {renderPlanHeroOrPrompt()}
 
-              <UnifiedTimeline
-                existingCalendarEvents={data.existingCalendarEvents}
-                proposedEvents={proposedEvents}
-                approvedOnCalendar={data.planRecord.approvedOnCalendar}
-                calendarConnected={data.calendarConnected}
-                onRemoveProposed={handleRemoveProposed}
-              />
+                    <UnifiedTimeline
+                      existingCalendarEvents={data.existingCalendarEvents}
+                      proposedEvents={proposedEvents}
+                      approvedOnCalendar={
+                        data.planRecord?.approvedOnCalendar ?? false
+                      }
+                      calendarConnected={data.calendarConnected}
+                      onRemoveProposed={handleRemoveProposed}
+                    />
+
+                    <WorkoutsPanel
+                      defaultDate={data.date}
+                      workouts={data.workoutsHistory}
+                      onRefresh={loadToday}
+                      onNotify={notify}
+                    />
+                  </div>
+
+                  <div className="space-y-4 lg:col-span-5">
+                    {data.planRecord && (
+                      <NutritionFuelCard
+                        nutritionBalance={
+                          data.planRecord.stateVector.nutritionBalance
+                        }
+                        nutritionPlan={data.planRecord.plan.nutritionPlan}
+                        digestiveLockUntil={
+                          data.planRecord.stateVector.digestiveLockUntil
+                        }
+                      />
+                    )}
+
+                    <NutritionHistoryPanel
+                      defaultDate={data.date}
+                      todayNutrition={data.todayNutrition}
+                      history={data.nutritionHistory}
+                      isAddingWater={isAddingWater}
+                      onQuickAddWater={(ml) => void handleQuickAddWater(ml)}
+                      onRefresh={loadToday}
+                      onNotify={notify}
+                    />
+
+                    <BiometricsHistoryPanel
+                      defaultDate={data.date}
+                      todayBiometrics={data.todayBiometrics}
+                      history={data.biometricsHistory}
+                      onRefresh={loadToday}
+                      onNotify={notify}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "plan" && (
+                <div className="space-y-4">
+                  {renderPlanHeroOrPrompt()}
+                  <UnifiedTimeline
+                    existingCalendarEvents={data.existingCalendarEvents}
+                    proposedEvents={proposedEvents}
+                    approvedOnCalendar={
+                      data.planRecord?.approvedOnCalendar ?? false
+                    }
+                    calendarConnected={data.calendarConnected}
+                    onRemoveProposed={handleRemoveProposed}
+                  />
+                </div>
+              )}
+
+              {activeTab === "workouts" && (
+                <WorkoutsPanel
+                  defaultDate={data.date}
+                  workouts={data.workoutsHistory}
+                  onRefresh={loadToday}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === "biometrics" && (
+                <BiometricsHistoryPanel
+                  defaultDate={data.date}
+                  todayBiometrics={data.todayBiometrics}
+                  history={data.biometricsHistory}
+                  onRefresh={loadToday}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === "nutrition" && (
+                <div className="space-y-4">
+                  {data.planRecord && (
+                    <NutritionFuelCard
+                      nutritionBalance={
+                        data.planRecord.stateVector.nutritionBalance
+                      }
+                      nutritionPlan={data.planRecord.plan.nutritionPlan}
+                      digestiveLockUntil={
+                        data.planRecord.stateVector.digestiveLockUntil
+                      }
+                    />
+                  )}
+                  <NutritionHistoryPanel
+                    defaultDate={data.date}
+                    todayNutrition={data.todayNutrition}
+                    history={data.nutritionHistory}
+                    isAddingWater={isAddingWater}
+                    onQuickAddWater={(ml) => void handleQuickAddWater(ml)}
+                    onRefresh={loadToday}
+                    onNotify={notify}
+                  />
+                </div>
+              )}
             </>
           ) : null}
         </main>

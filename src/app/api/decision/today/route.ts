@@ -6,16 +6,56 @@ import {
 } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/time";
 import type {
+  BiometricsDailyRow,
   CalendarEventsResult,
   DailyPlanRow,
   DashboardDataResponse,
   DecisionSource,
+  NutritionLogRow,
+  WorkoutLogRow,
 } from "@/types/lifeos";
 
 export const dynamic = "force-dynamic";
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_DECISION_MODEL = "perplexity/decider-v1.3:free";
+
+function normalizeBiometricsRow(row: BiometricsDailyRow): BiometricsDailyRow {
+  return {
+    ...row,
+    sleep_total_min: Number(row.sleep_total_min),
+    sleep_deep_min: Number(row.sleep_deep_min),
+    sleep_rem_min: Number(row.sleep_rem_min),
+    sleep_efficiency: Number(row.sleep_efficiency),
+    resting_hr: Number(row.resting_hr),
+    hrv_rmssd: row.hrv_rmssd !== null ? Number(row.hrv_rmssd) : null,
+    weight_kg: Number(row.weight_kg),
+    training_load_au: Number(row.training_load_au),
+    distance_km: Number(row.distance_km),
+  };
+}
+
+function normalizeNutritionRow(row: NutritionLogRow): NutritionLogRow {
+  return {
+    ...row,
+    calories_kcal: Number(row.calories_kcal),
+    carbs_g: Number(row.carbs_g),
+    protein_g: Number(row.protein_g),
+    fat_g: Number(row.fat_g),
+    water_ml: Number(row.water_ml),
+  };
+}
+
+function normalizeWorkoutRow(row: WorkoutLogRow): WorkoutLogRow {
+  return {
+    ...row,
+    duration_min: Number(row.duration_min),
+    distance_km: Number(row.distance_km),
+    avg_hr: Number(row.avg_hr),
+    perceived_exertion: Number(row.perceived_exertion),
+    training_load_au: Number(row.training_load_au),
+  };
+}
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
@@ -50,7 +90,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       }
     };
 
-    const [planRes, biometricsRes, nutritionRes, calendarResult] =
+    const [planRes, biometricsRes, nutritionRes, workoutsRes, calendarResult] =
       await Promise.all([
         supabase
           .from("daily_plans")
@@ -59,14 +99,23 @@ export async function GET(request: Request): Promise<NextResponse> {
           .maybeSingle(),
         supabase
           .from("biometrics_daily")
-          .select("id")
-          .eq("date", date)
-          .maybeSingle(),
+          .select("*")
+          .lte("date", date)
+          .order("date", { ascending: false })
+          .limit(28),
         supabase
           .from("nutrition_logs")
-          .select("id")
-          .eq("date", date)
-          .maybeSingle(),
+          .select("*")
+          .lte("date", date)
+          .order("date", { ascending: false })
+          .limit(14),
+        supabase
+          .from("workouts_log")
+          .select("*")
+          .lte("date", date)
+          .order("date", { ascending: false })
+          .order("performed_at", { ascending: false })
+          .limit(40),
         safeGetEvents(),
       ]);
 
@@ -95,6 +144,33 @@ export async function GET(request: Request): Promise<NextResponse> {
       );
     }
 
+    if (workoutsRes.error) {
+      return NextResponse.json(
+        {
+          error: `Errore lettura workouts_log: ${workoutsRes.error.message}`,
+        },
+        { status: 500 }
+      );
+    }
+
+    const biometricsDesc = (
+      (biometricsRes.data ?? []) as BiometricsDailyRow[]
+    ).map(normalizeBiometricsRow);
+    const biometricsHistory = [...biometricsDesc].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+    const nutritionHistory = (
+      (nutritionRes.data ?? []) as NutritionLogRow[]
+    ).map(normalizeNutritionRow);
+    const workoutsHistory = ((workoutsRes.data ?? []) as WorkoutLogRow[]).map(
+      normalizeWorkoutRow
+    );
+
+    const todayBiometrics =
+      biometricsDesc.find((row) => row.date === date) ?? null;
+    const todayNutrition =
+      nutritionHistory.find((row) => row.date === date) ?? null;
+
     const planRow = (planRes.data ?? null) as DailyPlanRow | null;
     const planSource: DecisionSource =
       planRow?.model_used === "deterministic-fallback"
@@ -103,10 +179,15 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     const responsePayload: DashboardDataResponse = {
       date,
-      hasBiometrics: Boolean(biometricsRes.data),
-      hasNutrition: Boolean(nutritionRes.data),
+      hasBiometrics: todayBiometrics !== null,
+      hasNutrition: todayNutrition !== null,
       calendarConnected: calendarResult.connected,
       existingCalendarEvents: calendarResult.events,
+      todayBiometrics,
+      todayNutrition,
+      biometricsHistory,
+      nutritionHistory,
+      workoutsHistory,
       planRecord: planRow
         ? {
             stateVector: planRow.state_vector,

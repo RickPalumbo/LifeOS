@@ -6,6 +6,26 @@ export interface DailyWorkoutMetrics {
 }
 
 /**
+ * Computes training load (arbitrary units) for a single workout session.
+ */
+export function computeSingleWorkoutLoad(
+  workout: Pick<
+    WorkoutEntry,
+    "durationMin" | "distanceKm" | "avgHr" | "perceivedExertion"
+  >
+): number {
+  let workoutLoad: number;
+  if (workout.perceivedExertion > 0) {
+    workoutLoad = workout.durationMin * workout.perceivedExertion;
+  } else if (workout.distanceKm > 0 && workout.avgHr > 0) {
+    workoutLoad = workout.distanceKm * workout.avgHr * 0.45;
+  } else {
+    workoutLoad = workout.durationMin * 5;
+  }
+  return Number(workoutLoad.toFixed(2));
+}
+
+/**
  * Computes daily training load (arbitrary units) and total distance (km)
  * from an array of Health Connect workout entries.
  */
@@ -16,18 +36,7 @@ export function computeDailyWorkoutMetrics(
   let totalDistance = 0;
 
   for (const workout of workouts) {
-    let workoutLoad: number;
-    if (workout.perceivedExertion > 0) {
-      workoutLoad = workout.durationMin * workout.perceivedExertion;
-    } else if (workout.distanceKm > 0 && workout.avgHr > 0) {
-      workoutLoad = Number(
-        (workout.distanceKm * workout.avgHr * 0.45).toFixed(2)
-      );
-    } else {
-      workoutLoad = workout.durationMin * 5;
-    }
-
-    totalLoad += workoutLoad;
+    totalLoad += computeSingleWorkoutLoad(workout);
     totalDistance += workout.distanceKm;
   }
 

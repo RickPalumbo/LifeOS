@@ -219,6 +219,23 @@ export interface UserTokenRow {
   updated_at?: string;
 }
 
+export type WorkoutSource = "health_connect" | "manual";
+
+export interface WorkoutLogRow {
+  id?: string;
+  date: string;
+  type: string;
+  duration_min: number;
+  distance_km: number;
+  avg_hr: number;
+  perceived_exertion: number;
+  training_load_au: number;
+  performed_at: string;
+  notes: string | null;
+  source: WorkoutSource;
+  created_at?: string;
+}
+
 export type DecisionSource =
   | "perplexity-decider-v1.3"
   | "deterministic-fallback";
@@ -250,6 +267,11 @@ export interface DashboardDataResponse {
   hasNutrition: boolean;
   calendarConnected: boolean;
   existingCalendarEvents: CalendarEventSummary[];
+  todayBiometrics: BiometricsDailyRow | null;
+  todayNutrition: NutritionLogRow | null;
+  biometricsHistory: BiometricsDailyRow[];
+  nutritionHistory: NutritionLogRow[];
+  workoutsHistory: WorkoutLogRow[];
   planRecord: {
     stateVector: DecisionStateVector;
     plan: DailyPlanOutput;

@@ -94,3 +94,36 @@ export const CalendarApproveRequestSchema = z
     events: z.array(ProposedCalendarEventSchema).max(6).optional(),
   })
   .optional();
+
+export const ManualWorkoutInputSchema = z.object({
+  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+  type: z.enum(["RUNNING", "STRENGTH", "CYCLING", "MOBILITY", "WALKING"]),
+  durationMin: z.number().min(1).max(600),
+  distanceKm: z.number().min(0).max(200),
+  avgHr: z.number().int().min(0).max(240),
+  perceivedExertion: z.number().min(0).max(10),
+  performedAt: IsoDateTimeSchema.optional(),
+  notes: z.string().max(240).optional(),
+});
+
+export const ManualNutritionLogInputSchema = z.object({
+  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+  mode: z.enum(["add", "set"]),
+  caloriesKcal: z.number().int().min(0).max(15000),
+  carbsG: z.number().min(0).max(2000),
+  proteinG: z.number().min(0).max(1000),
+  fatG: z.number().min(0).max(1000),
+  waterMl: z.number().int().min(0).max(20000),
+  updateLastMeal: z.boolean().optional(),
+});
+
+export const ManualBiometricsInputSchema = z.object({
+  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+  sleepTotalMin: z.number().int().min(0).max(1440),
+  sleepDeepMin: z.number().int().min(0).max(1440),
+  sleepRemMin: z.number().int().min(0).max(1440),
+  sleepEfficiency: z.number().min(0).max(100),
+  restingHr: z.number().int().min(25).max(200),
+  hrvRmssd: z.number().min(0).max(300).nullable(),
+  weightKg: z.number().min(30).max(250),
+});

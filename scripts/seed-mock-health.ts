@@ -7,7 +7,11 @@ import {
   shiftDateString,
   toRomeIso,
 } from "../src/lib/time";
-import type { BiometricsDailyRow, NutritionLogRow } from "../src/types/lifeos";
+import type {
+  BiometricsDailyRow,
+  NutritionLogRow,
+  WorkoutLogRow,
+} from "../src/types/lifeos";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
@@ -90,11 +94,13 @@ const WEEKLY_PATTERN: readonly TrainingDayTemplate[] = [
 function buildSeedRows(): {
   biometrics: Array<Omit<BiometricsDailyRow, "id">>;
   nutrition: Array<Omit<NutritionLogRow, "id">>;
+  workouts: Array<Omit<WorkoutLogRow, "id">>;
 } {
   const today = getTodayDateString();
   const nowIso = new Date().toISOString();
   const biometrics: Array<Omit<BiometricsDailyRow, "id">> = [];
   const nutrition: Array<Omit<NutritionLogRow, "id">> = [];
+  const workouts: Array<Omit<WorkoutLogRow, "id">> = [];
 
   for (let offset = -27; offset <= 0; offset += 1) {
     const date = shiftDateString(today, offset);
@@ -122,6 +128,19 @@ function buildSeedRows(): {
         training_load_au: 680,
         distance_km: 14,
         updated_at: nowIso,
+      });
+
+      workouts.push({
+        date,
+        type: "RUNNING",
+        duration_min: 78,
+        distance_km: 14,
+        avg_hr: 162,
+        perceived_exertion: 8.7,
+        training_load_au: 680,
+        performed_at: buildRomeIso(date, 18, 10),
+        notes: "Lungo progressivo Parco Lambro — sensazione fatica finale",
+        source: "health_connect",
       });
 
       nutrition.push({
@@ -204,6 +223,39 @@ function buildSeedRows(): {
       updated_at: nowIso,
     });
 
+    if (template.distanceKm > 0) {
+      const paceMinPerKm =
+        template.distanceKm >= 14
+          ? 5.65
+          : template.distanceKm >= 11
+            ? 5.25
+            : 5.75;
+      const durationMin = Math.round(template.distanceKm * paceMinPerKm);
+      const avgHr =
+        template.distanceKm >= 11 ? 158 : template.distanceKm >= 8 ? 148 : 139;
+      const perceivedExertion = Number(
+        (template.trainingLoadAu / Math.max(1, durationMin)).toFixed(1)
+      );
+
+      workouts.push({
+        date,
+        type: "RUNNING",
+        duration_min: durationMin,
+        distance_km: template.distanceKm,
+        avg_hr: avgHr,
+        perceived_exertion: Math.min(10, Math.max(3, perceivedExertion)),
+        training_load_au: template.trainingLoadAu,
+        performed_at: buildRomeIso(date, 7, 30),
+        notes:
+          template.distanceKm >= 14
+            ? "Lungo domenicale aerobico"
+            : template.distanceKm >= 11
+              ? "Ritmo gara mezza maratona (~5:25/km)"
+              : "Fondo lento rigenerante",
+        source: "health_connect",
+      });
+    }
+
     nutrition.push({
       date,
       calories_kcal: caloriesKcal,
@@ -216,12 +268,13 @@ function buildSeedRows(): {
     });
   }
 
-  return { biometrics, nutrition };
+  return { biometrics, nutrition, workouts };
 }
 
 async function main(): Promise<void> {
   const supabase = getSupabaseAdminClient();
-  const { biometrics, nutrition } = buildSeedRows();
+  const { biometrics, nutrition, workouts } = buildSeedRows();
+  const oldestDate = biometrics[0]?.date ?? getTodayDateString();
 
   const { error: bioError } = await supabase
     .from("biometrics_daily")
@@ -239,8 +292,28 @@ async function main(): Promise<void> {
     throw new Error(`Failed to upsert nutrition_logs: ${nutError.message}`);
   }
 
+  const { error: delWorkoutsErr } = await supabase
+    .from("workouts_log")
+    .delete()
+    .eq("source", "health_connect")
+    .gte("date", oldestDate);
+
+  if (delWorkoutsErr) {
+    throw new Error(`Failed to clean workouts_log: ${delWorkoutsErr.message}`);
+  }
+
+  if (workouts.length > 0) {
+    const { error: workError } = await supabase
+      .from("workouts_log")
+      .insert(workouts);
+
+    if (workError) {
+      throw new Error(`Failed to insert workouts_log: ${workError.message}`);
+    }
+  }
+
   console.log(
-    `Seeded ${biometrics.length} biometrics_daily rows and ${nutrition.length} nutrition_logs rows ending ${getTodayDateString()}.`
+    `Seeded ${biometrics.length} biometrics_daily, ${nutrition.length} nutrition_logs, and ${workouts.length} workouts_log rows ending ${getTodayDateString()}.`
   );
 }
 

@@ -1,9 +1,16 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { computeDailyWorkoutMetrics } from "@/lib/health/load";
+import {
+  computeDailyWorkoutMetrics,
+  computeSingleWorkoutLoad,
+} from "@/lib/health/load";
 import { HealthSyncPayloadSchema } from "@/lib/schemas/lifeos.schema";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import type { BiometricsDailyRow, NutritionLogRow } from "@/types/lifeos";
+import type {
+  BiometricsDailyRow,
+  NutritionLogRow,
+  WorkoutLogRow,
+} from "@/types/lifeos";
 
 export const runtime = "nodejs";
 
@@ -100,6 +107,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     updated_at: nowIso,
   };
 
+  const workoutRows: Array<Omit<WorkoutLogRow, "id">> = payload.workouts.map(
+    (w) => ({
+      date: payload.date,
+      type: w.type,
+      duration_min: w.durationMin,
+      distance_km: w.distanceKm,
+      avg_hr: Math.round(w.avgHr),
+      perceived_exertion: w.perceivedExertion,
+      training_load_au: computeSingleWorkoutLoad(w),
+      performed_at: w.timestamp,
+      notes: null,
+      source: "health_connect",
+    })
+  );
+
   try {
     const supabase = getSupabaseAdminClient();
 
@@ -136,12 +158,45 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
+    const deleteExistingRes = await supabase
+      .from("workouts_log")
+      .delete()
+      .eq("date", payload.date)
+      .eq("source", "health_connect");
+
+    if (deleteExistingRes.error) {
+      return NextResponse.json(
+        {
+          error: "Failed to sync workouts_log.",
+          details: deleteExistingRes.error.message,
+        },
+        { status: 500 }
+      );
+    }
+
+    if (workoutRows.length > 0) {
+      const insertWorkoutsRes = await supabase
+        .from("workouts_log")
+        .insert(workoutRows);
+
+      if (insertWorkoutsRes.error) {
+        return NextResponse.json(
+          {
+            error: "Failed to insert workouts_log.",
+            details: insertWorkoutsRes.error.message,
+          },
+          { status: 500 }
+        );
+      }
+    }
+
     return NextResponse.json(
       {
         ok: true,
         date: payload.date,
         biometrics: biometricsResult.data,
         nutrition: nutritionResult.data,
+        workoutsCount: workoutRows.length,
       },
       { status: 200 }
     );
