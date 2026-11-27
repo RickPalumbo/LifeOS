@@ -142,6 +142,23 @@ export function enforceDecisionGuardrails(
     }
   }
 
+  if (action !== "REST" && recommendedSlot !== null) {
+    const hasRunOrRecoveryEvent = proposedCalendarEvents.some(
+      (event) => event.category === "RUN" || event.category === "RECOVERY"
+    );
+    if (!hasRunOrRecoveryEvent) {
+      const category: ProposedCalendarEvent["category"] =
+        action === "ACTIVE_RECOVERY" ? "RECOVERY" : "RUN";
+      proposedCalendarEvents.unshift({
+        title: title.startsWith("[LifeOS]") ? title : `[LifeOS] ${title}`,
+        description: `${plan.runDecision.rationale} (Target: ${targetDistanceKm} km @ ${targetPaceMinKm})`,
+        startIso: recommendedSlot.startIso,
+        endIso: recommendedSlot.endIso,
+        category,
+      });
+    }
+  }
+
   return DailyPlanOutputSchema.parse({
     verdictColor,
     runDecision: {

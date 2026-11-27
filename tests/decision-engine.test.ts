@@ -632,4 +632,45 @@ describe("Decision Engine — synthesizer.ts", () => {
     expect(restFallback.runDecision.action).toBe("REST");
     expect(restFallback.runDecision.recommendedSlot).toBeNull();
   });
+
+  it("synthesizes a [LifeOS] calendar event if model omits proposedCalendarEvents on a non-REST day", () => {
+    const state = makeSampleState({
+      maxAllowedIntensity: "EASY_RUN",
+      readinessScore: 68,
+      acwr: 1.05,
+    });
+
+    const planMissingEvent: DailyPlanOutput = {
+      verdictColor: "YELLOW",
+      runDecision: {
+        action: "EASY_RUN",
+        title: "Corsa Facile 8 km",
+        targetDistanceKm: 8,
+        targetDurationMin: 46,
+        targetPaceMinKm: "5:45/km",
+        recommendedSlot: {
+          startIso: state.candidateSlots[0]!.startIso,
+          endIso: state.candidateSlots[0]!.endIso,
+        },
+        rationale: "Recupero attivo aerobico.",
+      },
+      nutritionPlan: {
+        adjustedCaloriesKcal: 2400,
+        remainingCarbsG: 180,
+        remainingProteinG: 90,
+        remainingFatG: 40,
+        preRunFueling: "Acqua e banana.",
+        nextMealAdvice: "Riso e pollo.",
+      },
+      proposedCalendarEvents: [],
+    };
+
+    const guarded = enforceDecisionGuardrails(planMissingEvent, state);
+    expect(guarded.proposedCalendarEvents).toHaveLength(1);
+    expect(guarded.proposedCalendarEvents[0]!.category).toBe("RUN");
+    expect(guarded.proposedCalendarEvents[0]!.title).toMatch(/^\[LifeOS\]/);
+    expect(guarded.proposedCalendarEvents[0]!.startIso).toBe(
+      state.candidateSlots[0]!.startIso
+    );
+  });
 });

@@ -474,7 +474,7 @@ export function DashboardClient() {
                   />
                   <div>
                     <p className="font-semibold text-zinc-100">
-                      2. Seed locale di test (14 giorni di storico)
+                      2. Seed locale di test (28 giorni di storico)
                     </p>
                     <p className="mt-0.5 text-zinc-400">
                       Esegui{" "}

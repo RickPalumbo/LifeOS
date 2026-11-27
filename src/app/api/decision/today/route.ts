@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getTodayEvents } from "@/lib/google-calendar";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import {
+  getSupabaseAdminClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/time";
 import type {
   CalendarEventsResult,
@@ -23,6 +26,16 @@ export async function GET(request: Request): Promise<NextResponse> {
       return NextResponse.json(
         { error: "Parametro date non valido (atteso YYYY-MM-DD)." },
         { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Supabase non è configurato sul server (.env.local mancante).",
+        },
+        { status: 503 }
       );
     }
 

@@ -6,7 +6,7 @@ import {
 import { findCandidateSlotsForDate } from "@/lib/decision-engine/slotFinder";
 import { synthesizeDailyPlan } from "@/lib/decision-engine/synthesizer";
 import { DecisionGenerateRequestSchema } from "@/lib/schemas/lifeos.schema";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { getSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/time";
 import type {
   BiometricsDailyRow,
@@ -16,8 +16,44 @@ import type {
 
 export const dynamic = "force-dynamic";
 
+function normalizeBiometricsRow(row: BiometricsDailyRow): BiometricsDailyRow {
+  return {
+    ...row,
+    sleep_total_min: Number(row.sleep_total_min),
+    sleep_deep_min: Number(row.sleep_deep_min),
+    sleep_rem_min: Number(row.sleep_rem_min),
+    sleep_efficiency: Number(row.sleep_efficiency),
+    resting_hr: Number(row.resting_hr),
+    hrv_rmssd: row.hrv_rmssd !== null ? Number(row.hrv_rmssd) : null,
+    weight_kg: Number(row.weight_kg),
+    training_load_au: Number(row.training_load_au),
+    distance_km: Number(row.distance_km),
+  };
+}
+
+function normalizeNutritionRow(row: NutritionLogRow): NutritionLogRow {
+  return {
+    ...row,
+    calories_kcal: Number(row.calories_kcal),
+    carbs_g: Number(row.carbs_g),
+    protein_g: Number(row.protein_g),
+    fat_g: Number(row.fat_g),
+    water_ml: Number(row.water_ml),
+  };
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   try {
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Supabase non è configurato sul server (.env.local mancante).",
+        },
+        { status: 503 }
+      );
+    }
+
     let rawBody: unknown = undefined;
     const rawText = await request.text();
     if (rawText.trim().length > 0) {
@@ -70,8 +106,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    const biometricsRows = (biometricsRes.data ?? []) as BiometricsDailyRow[];
-    const nutritionRow = (nutritionRes.data ?? null) as NutritionLogRow | null;
+    const biometricsRows = ((biometricsRes.data ?? []) as BiometricsDailyRow[]).map(
+      normalizeBiometricsRow
+    );
+    const nutritionRow = nutritionRes.data
+      ? normalizeNutritionRow(nutritionRes.data as NutritionLogRow)
+      : null;
     const todayBiometrics =
       biometricsRows.find((row) => row.date === date) ?? null;
 
