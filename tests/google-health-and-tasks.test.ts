@@ -189,20 +189,43 @@ describe("Google Tasks & Google Health API routes", () => {
     mockSyncGoogleHealthData.mockRejectedValueOnce(
       new GoogleCalendarAuthError("Non connesso")
     );
-    expect((await syncGoogleHealthPost()).status).toBe(401);
+    expect(
+      (
+        await syncGoogleHealthPost(
+          new Request("http://localhost:3000/api/sync/google-health", {
+            method: "POST",
+          })
+        )
+      ).status
+    ).toBe(401);
 
     mockSyncGoogleHealthData.mockRejectedValueOnce(
       new GoogleHealthScopeError("Scope mancante")
     );
-    expect((await syncGoogleHealthPost()).status).toBe(403);
+    expect(
+      (
+        await syncGoogleHealthPost(
+          new Request("http://localhost:3000/api/sync/google-health", {
+            method: "POST",
+          })
+        )
+      ).status
+    ).toBe(403);
 
     mockSyncGoogleHealthData.mockResolvedValueOnce({
       ok: true,
       syncedDays: 14,
       syncedWorkouts: 7,
+      daysRequested: 90,
       warnings: [],
     });
-    const resOk = await syncGoogleHealthPost();
+    const resOk = await syncGoogleHealthPost(
+      new Request("http://localhost:3000/api/sync/google-health", {
+        method: "POST",
+        body: JSON.stringify({ days: 90 }),
+      })
+    );
     expect(resOk.status).toBe(200);
+    expect(mockSyncGoogleHealthData).toHaveBeenLastCalledWith({ days: 90 });
   });
 });

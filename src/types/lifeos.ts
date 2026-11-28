@@ -157,6 +157,11 @@ export interface GoogleHealthSyncResult {
   ok: boolean;
   syncedDays: number;
   syncedWorkouts: number;
+  daysRequested?: number;
+  dateRange?: {
+    from: string;
+    to: string;
+  };
   warnings: string[];
 }
 

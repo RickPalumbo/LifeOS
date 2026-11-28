@@ -11,6 +11,7 @@ import type {
 } from "@/types/lifeos";
 
 const DEFAULT_DECISION_MODEL = "perplexity/decider-v1.3:free";
+const DEFAULT_OPENROUTER_FALLBACK_MODEL = "google/gemma-4-31b-it:free";
 
 function createOpenRouterClient(): OpenAI | null {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -381,14 +382,21 @@ function parseAndValidatePlan(raw: string):
  */
 export async function synthesizeDailyPlan(
   state: DecisionStateVector,
-  options?: { client?: OpenAI; model?: string }
+  options?: { client?: OpenAI; model?: string; fallbackModel?: string }
 ): Promise<{
   plan: DailyPlanOutput;
   source: DecisionSource;
   modelUsed: string;
 }> {
-  const model =
+  const primaryModel =
     options?.model || process.env.DECISION_MODEL || DEFAULT_DECISION_MODEL;
+  const fallbackModel =
+    options?.fallbackModel ??
+    (options?.client
+      ? undefined
+      : process.env.OPENROUTER_FALLBACK_MODEL ||
+        DEFAULT_OPENROUTER_FALLBACK_MODEL);
+
   const client = options?.client ?? createOpenRouterClient();
 
   if (!client) {
@@ -399,66 +407,70 @@ export async function synthesizeDailyPlan(
     };
   }
 
+  const candidateModels = [
+    primaryModel,
+    ...(fallbackModel && fallbackModel !== primaryModel ? [fallbackModel] : []),
+  ];
+
   const systemPrompt = buildSystemPrompt();
   const userPrompt = buildUserPrompt(state);
 
-  try {
-    const firstResponse = await client.chat.completions.create({
-      model,
-      temperature: 0.1,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    });
+  for (const model of candidateModels) {
+    try {
+      const firstResponse = await client.chat.completions.create({
+        model,
+        temperature: 0.1,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      });
 
-    const firstRaw = firstResponse.choices[0]?.message?.content ?? "";
-    const firstParsed = parseAndValidatePlan(firstRaw);
+      const firstRaw = firstResponse.choices[0]?.message?.content ?? "";
+      const firstParsed = parseAndValidatePlan(firstRaw);
 
-    if (firstParsed.ok) {
-      return {
-        plan: enforceDecisionGuardrails(firstParsed.plan, state),
-        source: "perplexity-decider-v1.3",
-        modelUsed: model,
-      };
+      if (firstParsed.ok) {
+        return {
+          plan: enforceDecisionGuardrails(firstParsed.plan, state),
+          source: "perplexity-decider-v1.3",
+          modelUsed: model,
+        };
+      }
+
+      // Automatic single retry with exact parse/Zod error feedback
+      const retryResponse = await client.chat.completions.create({
+        model,
+        temperature: 0.1,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+          { role: "assistant", content: firstRaw },
+          {
+            role: "user",
+            content: `La tua risposta non è valida. Errore: ${firstParsed.errorMessage}. Restituisci SOLO JSON valido conforme allo schema.`,
+          },
+        ],
+      });
+
+      const secondRaw = retryResponse.choices[0]?.message?.content ?? "";
+      const secondParsed = parseAndValidatePlan(secondRaw);
+
+      if (secondParsed.ok) {
+        return {
+          plan: enforceDecisionGuardrails(secondParsed.plan, state),
+          source: "perplexity-decider-v1.3",
+          modelUsed: model,
+        };
+      }
+    } catch {
+      // Try next OpenRouter model in candidateModels before deterministic fallback
+      continue;
     }
-
-    // Automatic single retry with exact parse/Zod error feedback
-    const retryResponse = await client.chat.completions.create({
-      model,
-      temperature: 0.1,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-        { role: "assistant", content: firstRaw },
-        {
-          role: "user",
-          content: `La tua risposta non è valida. Errore: ${firstParsed.errorMessage}. Restituisci SOLO JSON valido conforme allo schema.`,
-        },
-      ],
-    });
-
-    const secondRaw = retryResponse.choices[0]?.message?.content ?? "";
-    const secondParsed = parseAndValidatePlan(secondRaw);
-
-    if (secondParsed.ok) {
-      return {
-        plan: enforceDecisionGuardrails(secondParsed.plan, state),
-        source: "perplexity-decider-v1.3",
-        modelUsed: model,
-      };
-    }
-
-    return {
-      plan: buildDeterministicFallbackPlan(state),
-      source: "deterministic-fallback",
-      modelUsed: "deterministic-fallback",
-    };
-  } catch {
-    return {
-      plan: buildDeterministicFallbackPlan(state),
-      source: "deterministic-fallback",
-      modelUsed: "deterministic-fallback",
-    };
   }
+
+  return {
+    plan: buildDeterministicFallbackPlan(state),
+    source: "deterministic-fallback",
+    modelUsed: "deterministic-fallback",
+  };
 }

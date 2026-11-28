@@ -17,6 +17,7 @@ import type {
 
 const GOOGLE_HEALTH_BASE_URL =
   "https://health.googleapis.com/v4/users/me/dataTypes";
+const MAX_PAGES = 10;
 
 export class GoogleHealthScopeError extends Error {
   readonly status = 403;
@@ -93,6 +94,14 @@ function mapExerciseType(rawType?: string): string {
   if (upper.includes("STRENGTH") || upper.includes("WEIGHT")) return "STRENGTH";
   if (upper.includes("YOGA") || upper.includes("STRETCH")) return "MOBILITY";
   return "RUNNING";
+}
+
+function getPointDate(pt: RawGoogleHealthDataPoint): string | null {
+  return (
+    toRomeDateFromIso(pt.interval?.endTime) ??
+    toRomeDateFromIso(pt.sampleTime) ??
+    toRomeDateFromIso(pt.interval?.startTime)
+  );
 }
 
 /**
@@ -182,11 +191,16 @@ export function parseGoogleHealthPayloads(params: {
     const date = toRomeDateFromIso(startIso);
     if (!date || !startIso) continue;
 
-    const activeMs = Number(pt.exercise?.metricsSummary?.activeDurationMillis ?? 0);
+    const activeMs = Number(
+      pt.exercise?.metricsSummary?.activeDurationMillis ?? 0
+    );
     const durationMin =
       activeMs > 0
         ? Math.max(1, Math.round(activeMs / 60_000))
-        : Math.max(1, getDurationMinutes(pt.interval?.startTime, pt.interval?.endTime));
+        : Math.max(
+            1,
+            getDurationMinutes(pt.interval?.startTime, pt.interval?.endTime)
+          );
 
     const distanceMm = Number(
       pt.exercise?.metricsSummary?.distanceMillimeters ?? 0
@@ -195,7 +209,9 @@ export function parseGoogleHealthPayloads(params: {
       distanceMm > 0 ? Number((distanceMm / 1_000_000).toFixed(2)) : 0;
 
     const avgHr = Math.round(
-      Number(pt.exercise?.metricsSummary?.heartRateSummary?.averageBeatsPerMinute ?? 0)
+      Number(
+        pt.exercise?.metricsSummary?.heartRateSummary?.averageBeatsPerMinute ?? 0
+      )
     );
     const type = mapExerciseType(pt.exercise?.exerciseType);
     const trainingLoadAu = computeSingleWorkoutLoad({
@@ -232,45 +248,87 @@ export function parseGoogleHealthPayloads(params: {
 async function fetchGoogleHealthDataType(
   accessToken: string,
   dataType: string,
-  startIsoUtc: string
+  startDate: string,
+  endDate: string
 ): Promise<{
   points: RawGoogleHealthDataPoint[];
   warning?: string;
 }> {
+  const startIsoUtc = `${startDate}T00:00:00Z`;
   const filterExpr = `interval.start_time >= "${startIsoUtc}"`;
-  const url = `${GOOGLE_HEALTH_BASE_URL}/${encodeURIComponent(dataType)}/dataPoints?page_size=100&filter=${encodeURIComponent(filterExpr)}`;
+  const allPoints: RawGoogleHealthDataPoint[] = [];
 
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-    },
-    signal: AbortSignal.timeout(8000),
-    cache: "no-store",
-  });
+  let useFilter = true;
+  let pageToken: string | undefined;
 
-  if (!response.ok) {
-    if (response.status === 403 || response.status === 404) {
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const params = new URLSearchParams({ page_size: "100" });
+    if (useFilter) {
+      params.set("filter", filterExpr);
+    }
+    if (pageToken) {
+      params.set("page_token", pageToken);
+    }
+
+    const url = `${GOOGLE_HEALTH_BASE_URL}/${encodeURIComponent(dataType)}/dataPoints?${params.toString()}`;
+
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      // Sample-based types (e.g. weight / daily-resting-heart-rate) may reject interval.start_time filter
+      if (response.status === 400 && useFilter && page === 0) {
+        useFilter = false;
+        page -= 1;
+        continue;
+      }
+
+      if (response.status === 403 || response.status === 404) {
+        return {
+          points: [],
+          warning: `Google Health '${dataType}' non autorizzato o API non abilitata (HTTP ${response.status}).`,
+        };
+      }
       return {
-        points: [],
-        warning: `Google Health '${dataType}' non autorizzato o API non abilitata (HTTP ${response.status}).`,
+        points: allPoints,
+        warning: `Errore lettura '${dataType}' da Google Health (HTTP ${response.status}).`,
       };
     }
-    return {
-      points: [],
-      warning: `Errore lettura '${dataType}' da Google Health (HTTP ${response.status}).`,
+
+    const json = (await response.json()) as {
+      dataPoints?: RawGoogleHealthDataPoint[];
+      nextPageToken?: string;
     };
+
+    const batch = json.dataPoints ?? [];
+    for (const pt of batch) {
+      const ptDate = getPointDate(pt);
+      if (!ptDate || (ptDate >= startDate && ptDate <= endDate)) {
+        allPoints.push(pt);
+      }
+    }
+
+    if (!json.nextPageToken || batch.length === 0) {
+      break;
+    }
+    pageToken = json.nextPageToken;
   }
 
-  const json = (await response.json()) as {
-    dataPoints?: RawGoogleHealthDataPoint[];
-  };
-  return { points: json.dataPoints ?? [] };
+  return { points: allPoints };
 }
 
 export async function syncGoogleHealthData(
-  days = 14
+  options: number | { days?: number } = 90
 ): Promise<GoogleHealthSyncResult> {
+  const rawDays = typeof options === "number" ? options : (options.days ?? 90);
+  const days = Math.min(365, Math.max(7, Math.round(rawDays)));
+
   const scopes = await getGrantedGoogleScopes();
   if (!hasGoogleHealthScope(scopes)) {
     throw new GoogleHealthScopeError(
@@ -305,17 +363,17 @@ export async function syncGoogleHealthData(
 
   const today = getTodayDateString();
   const startDate = shiftDateString(today, -(days - 1));
-  const startIsoUtc = `${startDate}T00:00:00Z`;
 
   const [sleepRes, rhrRes, weightRes, exerciseRes] = await Promise.all([
-    fetchGoogleHealthDataType(accessToken, "sleep", startIsoUtc),
+    fetchGoogleHealthDataType(accessToken, "sleep", startDate, today),
     fetchGoogleHealthDataType(
       accessToken,
       "daily-resting-heart-rate",
-      startIsoUtc
+      startDate,
+      today
     ),
-    fetchGoogleHealthDataType(accessToken, "weight", startIsoUtc),
-    fetchGoogleHealthDataType(accessToken, "exercise", startIsoUtc),
+    fetchGoogleHealthDataType(accessToken, "weight", startDate, today),
+    fetchGoogleHealthDataType(accessToken, "exercise", startDate, today),
   ]);
 
   const warnings = [
@@ -371,23 +429,20 @@ export async function syncGoogleHealthData(
     const dayDist =
       dayWorkouts && dayWorkouts.length > 0
         ? Number(
-            dayWorkouts
-              .reduce((s, w) => s + w.distance_km, 0)
-              .toFixed(2)
+            dayWorkouts.reduce((s, w) => s + w.distance_km, 0).toFixed(2)
           )
         : Number(prev?.distance_km ?? 0);
     const dayLoad =
       dayWorkouts && dayWorkouts.length > 0
         ? Number(
-            dayWorkouts
-              .reduce((s, w) => s + w.training_load_au, 0)
-              .toFixed(2)
+            dayWorkouts.reduce((s, w) => s + w.training_load_au, 0).toFixed(2)
           )
         : Number(prev?.training_load_au ?? 0);
 
     upsertRows.push({
       date: patch.date,
-      sleep_total_min: patch.sleep_total_min ?? Number(prev?.sleep_total_min ?? 0),
+      sleep_total_min:
+        patch.sleep_total_min ?? Number(prev?.sleep_total_min ?? 0),
       sleep_deep_min: patch.sleep_deep_min ?? Number(prev?.sleep_deep_min ?? 0),
       sleep_rem_min: patch.sleep_rem_min ?? Number(prev?.sleep_rem_min ?? 0),
       sleep_efficiency: Number(prev?.sleep_efficiency ?? 88),
@@ -416,6 +471,11 @@ export async function syncGoogleHealthData(
     ok: true,
     syncedDays: upsertRows.length,
     syncedWorkouts: workouts.length,
+    daysRequested: days,
+    dateRange: {
+      from: startDate,
+      to: today,
+    },
     warnings,
   };
 }

@@ -71,6 +71,7 @@ export function BiometricsHistoryPanel({
   onNotify,
 }: BiometricsHistoryPanelProps) {
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>("sleep");
+  const [rangeDays, setRangeDays] = useState<14 | 30 | 90>(14);
   const [showForm, setShowForm] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -96,7 +97,7 @@ export function BiometricsHistoryPanel({
     String(todayBiometrics?.weight_kg ?? 71.5)
   );
 
-  const chartSlice = history.slice(-14);
+  const chartSlice = history.slice(-rangeDays);
   const cfg = METRIC_CONFIGS[selectedMetric];
   const values = chartSlice.map(cfg.extract);
   const minVal = values.length > 0 ? Math.min(...values) : 0;
@@ -191,7 +192,7 @@ export function BiometricsHistoryPanel({
           </span>
           <div>
             <h3 className="text-sm font-bold tracking-tight text-zinc-100">
-              Biometria &amp; Trend (14g)
+              Biometria &amp; Trend ({rangeDays}g)
             </h3>
             <p className="text-xs text-zinc-400">
               Architettura sonno, RHR, carico e peso
@@ -264,22 +265,41 @@ export function BiometricsHistoryPanel({
         </div>
       )}
 
-      {/* Metric Tabs */}
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        {(Object.keys(METRIC_CONFIGS) as MetricKey[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setSelectedMetric(key)}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-              selectedMetric === key
-                ? "bg-zinc-100 text-zinc-950"
-                : "border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            {METRIC_CONFIGS[key].label}
-          </button>
-        ))}
+      {/* Metric Tabs + Window Range Selector */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(METRIC_CONFIGS) as MetricKey[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSelectedMetric(key)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                selectedMetric === key
+                  ? "bg-zinc-100 text-zinc-950"
+                  : "border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {METRIC_CONFIGS[key].label}
+            </button>
+          ))}
+        </div>
+
+        <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950/70 p-0.5 font-mono text-[10px]">
+          {([14, 30, 90] as const).map((days) => (
+            <button
+              key={days}
+              type="button"
+              onClick={() => setRangeDays(days)}
+              className={`rounded-md px-2 py-0.5 font-semibold transition ${
+                rangeDays === days
+                  ? "bg-indigo-500 text-white"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {days}g
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* SVG Trend Chart */}

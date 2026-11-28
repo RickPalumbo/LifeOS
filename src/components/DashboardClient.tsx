@@ -6,6 +6,8 @@ import {
   AlertCircle,
   CalendarCheck2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   HeartPulse,
   LayoutGrid,
@@ -24,7 +26,7 @@ import type {
   DecisionSource,
   ProposedCalendarEvent,
 } from "@/types/lifeos";
-import { getTodayDateString } from "@/lib/time";
+import { getTodayDateString, shiftDateString } from "@/lib/time";
 import { BiometricsHistoryPanel } from "@/components/BiometricsHistoryPanel";
 import { HeroVerdictCard } from "@/components/HeroVerdictCard";
 import { NutritionFuelCard } from "@/components/NutritionFuelCard";
@@ -76,11 +78,14 @@ function formatModelBadge(
   activeModel: string
 ): string {
   if (source === "deterministic-fallback") {
-    return "Decider V1.3 · Fallback";
+    return "Motore Deterministico";
   }
   const raw = modelUsed || activeModel;
   if (!raw || raw.toLowerCase().includes("decider-v1.3")) {
     return "Decider V1.3";
+  }
+  if (raw.toLowerCase().includes("gemma-4-31b")) {
+    return "Gemma 4 31B (OpenRouter)";
   }
   return raw;
 }
@@ -104,6 +109,9 @@ async function extractErrorMessage(
 }
 
 export function DashboardClient() {
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getTodayDateString()
+  );
   const [data, setData] = useState<DashboardDataResponse | null>(null);
   const [proposedEvents, setProposedEvents] = useState<ProposedCalendarEvent[]>(
     []
@@ -125,42 +133,98 @@ export function DashboardClient() {
     []
   );
 
-  const loadToday = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const response = await fetch("/api/decision/today", {
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        const message = await extractErrorMessage(
-          response,
-          "Impossibile caricare la dashboard"
+  const fetchTodayData = useCallback(
+    async (targetDate: string = selectedDate): Promise<DashboardDataResponse | null> => {
+      setLoadError(null);
+      try {
+        const response = await fetch(
+          `/api/decision/today?date=${encodeURIComponent(targetDate)}`,
+          { cache: "no-store" }
         );
-        throw new Error(message);
+        if (!response.ok) {
+          const message = await extractErrorMessage(
+            response,
+            "Impossibile caricare la dashboard"
+          );
+          throw new Error(message);
+        }
+        const payload = (await response.json()) as DashboardDataResponse;
+        setData(payload);
+        setProposedEvents(
+          payload.planRecord?.plan.proposedCalendarEvents ?? []
+        );
+        return payload;
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Errore di rete durante il caricamento.";
+        setLoadError(message);
+        return null;
+      } finally {
+        setIsLoading(false);
       }
-      const payload = (await response.json()) as DashboardDataResponse;
-      setData(payload);
-      setProposedEvents(
-        payload.planRecord?.plan.proposedCalendarEvents ?? []
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Errore di rete durante il caricamento.";
-      setLoadError(message);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+    },
+    [selectedDate]
+  );
+
+  const loadToday = useCallback(async (): Promise<void> => {
+    await fetchTodayData(selectedDate);
+  }, [fetchTodayData, selectedDate]);
+
+  const handleSyncGoogleHealth = useCallback(
+    async (days = 90) => {
+      setIsSyncingHealth(true);
+      setBanner(null);
+      try {
+        const response = await fetch("/api/sync/google-health", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ days }),
+        });
+        const body = (await response.json()) as {
+          error?: string;
+          syncedDays?: number;
+          syncedWorkouts?: number;
+          warnings?: string[];
+        };
+        if (!response.ok) {
+          throw new Error(
+            body.error || "Sincronizzazione Google Health fallita"
+          );
+        }
+        const warnSuffix =
+          body.warnings && body.warnings.length > 0
+            ? ` (${body.warnings[0]})`
+            : "";
+        setBanner({
+          type: body.warnings && body.warnings.length > 0 ? "info" : "success",
+          message: `Google Health (${days}g): ${body.syncedDays ?? 0} giorni, ${body.syncedWorkouts ?? 0} allenamenti sincronizzati.${warnSuffix}`,
+        });
+        await loadToday();
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Errore durante la sincronizzazione Google Health.";
+        setBanner({ type: "error", message });
+      } finally {
+        setIsSyncingHealth(false);
+      }
+    },
+    [loadToday]
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const calendarStatus = params.get("calendar");
+    let justConnected = false;
+
     if (calendarStatus === "connected") {
+      justConnected = true;
       setBanner({
         type: "success",
-        message: "Google Calendar connesso con successo.",
+        message: "Account Google connesso con successo.",
       });
       window.history.replaceState({}, "", window.location.pathname);
     } else if (calendarStatus === "error") {
@@ -168,14 +232,19 @@ export function DashboardClient() {
       setBanner({
         type: "error",
         message: reason
-          ? `Connessione a Google Calendar non riuscita (${reason}).`
-          : "Errore durante la connessione a Google Calendar.",
+          ? `Connessione a Google non riuscita (${reason}).`
+          : "Errore durante la connessione a Google.",
       });
       window.history.replaceState({}, "", window.location.pathname);
     }
 
-    void loadToday();
-  }, [loadToday]);
+    void (async () => {
+      const loaded = await fetchTodayData(selectedDate);
+      if (justConnected && loaded?.googleHealthConnected) {
+        await handleSyncGoogleHealth(90);
+      }
+    })();
+  }, [fetchTodayData, handleSyncGoogleHealth, selectedDate]);
 
   const handleGeneratePlan = useCallback(async () => {
     setIsGenerating(true);
@@ -359,48 +428,18 @@ export function DashboardClient() {
     }
   }, [loadToday]);
 
-  const handleSyncGoogleHealth = useCallback(async () => {
-    setIsSyncingHealth(true);
-    setBanner(null);
-    try {
-      const response = await fetch("/api/sync/google-health", {
-        method: "POST",
-      });
-      const body = (await response.json()) as {
-        error?: string;
-        syncedDays?: number;
-        syncedWorkouts?: number;
-        warnings?: string[];
-      };
-      if (!response.ok) {
-        throw new Error(body.error || "Sincronizzazione Google Health fallita");
-      }
-      const warnSuffix =
-        body.warnings && body.warnings.length > 0
-          ? ` (${body.warnings[0]})`
-          : "";
-      setBanner({
-        type: body.warnings && body.warnings.length > 0 ? "info" : "success",
-        message: `Google Health sincronizzato: ${body.syncedDays ?? 0} giorni, ${body.syncedWorkouts ?? 0} allenamenti.${warnSuffix}`,
-      });
-      await loadToday();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Errore durante la sincronizzazione Google Health.";
-      setBanner({ type: "error", message });
-    } finally {
-      setIsSyncingHealth(false);
-    }
-  }, [loadToday]);
-
-  const displayDate = formatItalianDate(data?.date ?? getTodayDateString());
+  const todayStr = getTodayDateString();
+  const displayDate = formatItalianDate(data?.date ?? selectedDate);
   const modelBadge = formatModelBadge(
     data?.planRecord?.source ?? null,
     data?.planRecord?.modelUsed,
     data?.activeModel ?? "perplexity/decider-v1.3:free"
   );
+
+  const handleChangeDate = (nextDate: string) => {
+    setIsLoading(true);
+    setSelectedDate(nextDate);
+  };
 
   const renderPlanHeroOrPrompt = () => {
     if (!data) return null;
@@ -532,9 +571,40 @@ export function DashboardClient() {
                   LifeOS · Hub Personale
                 </span>
               </div>
-              <h1 className="mt-1 text-xl font-bold capitalize tracking-tight text-zinc-50 sm:text-2xl">
-                {displayDate}
-              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold capitalize tracking-tight text-zinc-50 sm:text-2xl">
+                  {displayDate}
+                </h1>
+                <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#18181B] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeDate(shiftDateString(selectedDate, -1))}
+                    aria-label="Giorno precedente"
+                    title="Giorno precedente"
+                    className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  {selectedDate !== todayStr && (
+                    <button
+                      type="button"
+                      onClick={() => handleChangeDate(todayStr)}
+                      className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300 transition hover:bg-zinc-800"
+                    >
+                      Oggi
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleChangeDate(shiftDateString(selectedDate, 1))}
+                    aria-label="Giorno successivo"
+                    title="Giorno successivo"
+                    className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
 
             <button
@@ -586,7 +656,7 @@ export function DashboardClient() {
               {data?.googleHealthConnected ? (
                 <button
                   type="button"
-                  onClick={() => void handleSyncGoogleHealth()}
+                  onClick={() => void handleSyncGoogleHealth(90)}
                   disabled={isSyncingHealth}
                   className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
                 >
@@ -597,7 +667,9 @@ export function DashboardClient() {
                     aria-hidden="true"
                   />
                   <span>
-                    {isSyncingHealth ? "Sync Health…" : "Sync Google Health"}
+                    {isSyncingHealth
+                      ? "Importo storico…"
+                      : "Importa Storico Health (90g)"}
                   </span>
                 </button>
               ) : (

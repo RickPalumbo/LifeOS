@@ -633,6 +633,64 @@ describe("Decision Engine — synthesizer.ts", () => {
     expect(restFallback.runDecision.recommendedSlot).toBeNull();
   });
 
+  it("falls back to secondary OpenRouter model when primary model fails", async () => {
+    const state = makeSampleState({
+      maxAllowedIntensity: "QUALITY_RUN",
+      readinessScore: 86,
+      acwr: 1.0,
+    });
+
+    const validJson = JSON.stringify({
+      verdictColor: "GREEN",
+      runDecision: {
+        action: "QUALITY_RUN",
+        title: "Qualità 12 km Passo Mezza",
+        targetDistanceKm: 12,
+        targetDurationMin: 65,
+        targetPaceMinKm: "5:25/km",
+        recommendedSlot: {
+          startIso: state.candidateSlots[0]!.startIso,
+          endIso: state.candidateSlots[0]!.endIso,
+        },
+        rationale: "Readiness alta.",
+      },
+      nutritionPlan: {
+        adjustedCaloriesKcal: 3000,
+        remainingCarbsG: 340,
+        remainingProteinG: 120,
+        remainingFatG: 55,
+        preRunFueling: "Banana 45 min prima.",
+        nextMealAdvice: "Riso e pollo.",
+      },
+      proposedCalendarEvents: [
+        {
+          title: "[LifeOS] Corsa Qualità 12 km",
+          description: "Ritmo sub-2h",
+          startIso: state.candidateSlots[0]!.startIso,
+          endIso: state.candidateSlots[0]!.endIso,
+          category: "RUN",
+        },
+      ],
+    });
+
+    const createMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("404 No endpoints found for primary"))
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: validJson } }],
+      });
+
+    const result = await synthesizeDailyPlan(state, {
+      client: makeMockOpenAI(createMock),
+      model: "perplexity/decider-v1.3:free",
+      fallbackModel: "google/gemma-4-31b-it:free",
+    });
+
+    expect(createMock).toHaveBeenCalledTimes(2);
+    expect(result.modelUsed).toBe("google/gemma-4-31b-it:free");
+    expect(result.plan.runDecision.action).toBe("QUALITY_RUN");
+  });
+
   it("synthesizes a [LifeOS] calendar event if model omits proposedCalendarEvents on a non-REST day", () => {
     const state = makeSampleState({
       maxAllowedIntensity: "EASY_RUN",

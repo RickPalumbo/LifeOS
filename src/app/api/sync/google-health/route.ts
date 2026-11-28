@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { GoogleCalendarAuthError } from "@/lib/google-calendar";
 import {
   GoogleHealthScopeError,
@@ -8,7 +9,13 @@ import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(): Promise<NextResponse> {
+const SyncGoogleHealthBodySchema = z
+  .object({
+    days: z.number().int().min(7).max(365).optional(),
+  })
+  .optional();
+
+export async function POST(request: Request): Promise<NextResponse> {
   try {
     if (!isSupabaseConfigured()) {
       return NextResponse.json(
@@ -17,7 +24,29 @@ export async function POST(): Promise<NextResponse> {
       );
     }
 
-    const result = await syncGoogleHealthData(14);
+    let days = 90;
+    const rawText = await request.text();
+    if (rawText.trim().length > 0) {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return NextResponse.json(
+          { error: "Body JSON non valido." },
+          { status: 400 }
+        );
+      }
+      const parsed = SyncGoogleHealthBodySchema.safeParse(parsedJson);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "Parametro days non valido (atteso 7–365)." },
+          { status: 400 }
+        );
+      }
+      days = parsed.data?.days ?? 90;
+    }
+
+    const result = await syncGoogleHealthData({ days });
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     if (err instanceof GoogleCalendarAuthError) {

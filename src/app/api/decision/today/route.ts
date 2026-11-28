@@ -135,20 +135,20 @@ export async function GET(request: Request): Promise<NextResponse> {
         .select("*")
         .lte("date", date)
         .order("date", { ascending: false })
-        .limit(28),
+        .limit(90),
       supabase
         .from("nutrition_logs")
         .select("*")
         .lte("date", date)
         .order("date", { ascending: false })
-        .limit(14),
+        .limit(30),
       supabase
         .from("workouts_log")
         .select("*")
         .lte("date", date)
         .order("date", { ascending: false })
         .order("performed_at", { ascending: false })
-        .limit(40),
+        .limit(100),
       supabase
         .from("todos")
         .select("*")
