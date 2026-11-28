@@ -165,6 +165,84 @@ export interface GoogleHealthSyncResult {
   warnings: string[];
 }
 
+export type WorkoutBlockPhase =
+  | "WARMUP"
+  | "MAIN"
+  | "INTERVAL"
+  | "RECOVERY"
+  | "COOLDOWN";
+
+export interface WorkoutBlock {
+  label: string;
+  phase: WorkoutBlockPhase;
+  repeat?: number;
+  distanceKm?: number;
+  durationMin?: number;
+  targetPaceMinKm?: string;
+  notes?: string;
+}
+
+export type PlannedSessionType =
+  | "QUALITY_RUN"
+  | "EASY_RUN"
+  | "LONG_RUN"
+  | "TEMPO"
+  | "INTERVALS"
+  | "RECOVERY"
+  | "REST";
+
+export type PlanSessionStatus =
+  | "PLANNED"
+  | "COMPLETED"
+  | "PARTIAL"
+  | "ADAPTED"
+  | "SKIPPED";
+
+export interface TrainingPlanRow {
+  id: string;
+  name: string;
+  goal: string | null;
+  raw_source: string;
+  start_date: string;
+  active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TrainingPlanSessionRow {
+  id: string;
+  plan_id: string;
+  date: string;
+  week_number: number;
+  session_type: PlannedSessionType;
+  title: string;
+  target_distance_km: number;
+  target_duration_min: number;
+  target_pace_min_km: string;
+  blocks: WorkoutBlock[];
+  status: PlanSessionStatus;
+  matched_workout_id: string | null;
+  actual_distance_km: number | null;
+  actual_pace_min_km: string | null;
+  pace_delta_sec_per_km: number | null;
+  adaptation_note: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AdaptedSessionSummary {
+  originalTitle: string;
+  adaptedTitle: string;
+  sessionType: PlannedSessionType;
+  targetDistanceKm: number;
+  targetDurationMin: number;
+  targetPaceMinKm: string;
+  blocks: WorkoutBlock[];
+  wasAdapted: boolean;
+  adaptationReason: string;
+  recentAvgPaceDeltaSecPerKm: number | null;
+}
+
 export interface DecisionStateVector {
   date: string;
   readinessScore: number;
@@ -177,6 +255,9 @@ export interface DecisionStateVector {
   digestiveLockUntil: string | null;
   candidateSlots: CandidateSlot[];
   weatherSummary: WeatherSummary;
+  plannedSession?: TrainingPlanSessionRow | null;
+  adaptedSession?: AdaptedSessionSummary | null;
+  recentPaceDeltaSecPerKm?: number | null;
 }
 
 export type VerdictColor = "GREEN" | "YELLOW" | "RED";
@@ -332,6 +413,8 @@ export interface DashboardDataResponse {
   googleTasksErrorHint: string | null;
   googleTasks: GoogleTaskItem[];
   googleHealthConnected: boolean;
+  activeTrainingPlan: TrainingPlanRow | null;
+  trainingPlanSessions: TrainingPlanSessionRow[];
   planRecord: {
     stateVector: DecisionStateVector;
     plan: DailyPlanOutput;

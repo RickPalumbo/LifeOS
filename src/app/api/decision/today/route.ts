@@ -20,6 +20,8 @@ import type {
   IcalFeedRow,
   NutritionLogRow,
   TodoRow,
+  TrainingPlanRow,
+  TrainingPlanSessionRow,
   WorkoutLogRow,
 } from "@/types/lifeos";
 
@@ -121,6 +123,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       workoutsRes,
       todosRes,
       icalFeedsRes,
+      trainingPlanRes,
       calendarResult,
       googleTasksResult,
       grantedScopes,
@@ -159,6 +162,13 @@ export async function GET(request: Request): Promise<NextResponse> {
         .from("ical_feeds")
         .select("*")
         .order("created_at", { ascending: false }),
+      supabase
+        .from("training_plans")
+        .select("*")
+        .eq("active", true)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
       safeGetEvents(),
       safeGetTasks(),
       safeGetScopes(),
@@ -234,6 +244,31 @@ export async function GET(request: Request): Promise<NextResponse> {
     const todayNutrition =
       nutritionHistory.find((row) => row.date === date) ?? null;
 
+    const activeTrainingPlan =
+      (trainingPlanRes?.data as TrainingPlanRow | null) ?? null;
+    let trainingPlanSessions: TrainingPlanSessionRow[] = [];
+    if (activeTrainingPlan) {
+      const sessRes = await supabase
+        .from("training_plan_sessions")
+        .select("*")
+        .eq("plan_id", activeTrainingPlan.id)
+        .order("date", { ascending: true });
+
+      trainingPlanSessions = (
+        (sessRes?.data ?? []) as TrainingPlanSessionRow[]
+      ).map((s) => ({
+        ...s,
+        target_distance_km: Number(s.target_distance_km),
+        target_duration_min: Number(s.target_duration_min),
+        actual_distance_km:
+          s.actual_distance_km !== null ? Number(s.actual_distance_km) : null,
+        pace_delta_sec_per_km:
+          s.pace_delta_sec_per_km !== null
+            ? Number(s.pace_delta_sec_per_km)
+            : null,
+      }));
+    }
+
     const planRow = (planRes.data ?? null) as DailyPlanRow | null;
     const planSource: DecisionSource =
       planRow?.model_used === "deterministic-fallback"
@@ -257,6 +292,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       googleTasksErrorHint: googleTasksResult.errorHint ?? null,
       googleTasks: googleTasksResult.tasks,
       googleHealthConnected: hasGoogleHealthScope(grantedScopes),
+      activeTrainingPlan,
+      trainingPlanSessions,
       planRecord: planRow
         ? {
             stateVector: planRow.state_vector,

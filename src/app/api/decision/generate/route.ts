@@ -8,10 +8,14 @@ import { synthesizeDailyPlan } from "@/lib/decision-engine/synthesizer";
 import { DecisionGenerateRequestSchema } from "@/lib/schemas/lifeos.schema";
 import { getSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/time";
+import { adaptPlannedSession } from "@/lib/training-plan/adapter";
+import { computeRecentPaceDelta } from "@/lib/training-plan/matcher";
 import type {
   BiometricsDailyRow,
   DecisionGenerateResponse,
   NutritionLogRow,
+  TrainingPlanRow,
+  TrainingPlanSessionRow,
 } from "@/types/lifeos";
 
 export const dynamic = "force-dynamic";
@@ -139,6 +143,71 @@ export async function POST(request: Request): Promise<NextResponse> {
       candidateSlots: slotResult.candidateSlots,
       weatherSummary: slotResult.weatherSummary,
     });
+
+    // Attach active Gemini training plan session & adaptive adjustments if present
+    try {
+      const activePlanRes = await supabase
+        .from("training_plans")
+        .select("*")
+        .eq("active", true)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const activePlan = (activePlanRes?.data ?? null) as TrainingPlanRow | null;
+      if (activePlan) {
+        const sessRes = await supabase
+          .from("training_plan_sessions")
+          .select("*")
+          .eq("plan_id", activePlan.id)
+          .order("date", { ascending: true });
+
+        const sessions = ((sessRes?.data ?? []) as TrainingPlanSessionRow[]).map(
+          (s) => ({
+            ...s,
+            target_distance_km: Number(s.target_distance_km),
+            target_duration_min: Number(s.target_duration_min),
+            actual_distance_km:
+              s.actual_distance_km !== null
+                ? Number(s.actual_distance_km)
+                : null,
+            pace_delta_sec_per_km:
+              s.pace_delta_sec_per_km !== null
+                ? Number(s.pace_delta_sec_per_km)
+                : null,
+          })
+        );
+
+        const todaySession = sessions.find((s) => s.date === date) ?? null;
+        const recentDelta = computeRecentPaceDelta(sessions, date);
+        stateVector.recentPaceDeltaSecPerKm = recentDelta;
+
+        if (todaySession) {
+          const adapted = adaptPlannedSession({
+            session: todaySession,
+            readinessScore: stateVector.readinessScore,
+            acwr: stateVector.acwr,
+            maxAllowedIntensity: stateVector.maxAllowedIntensity,
+            recentAvgPaceDeltaSecPerKm: recentDelta,
+          });
+          stateVector.plannedSession = todaySession;
+          stateVector.adaptedSession = adapted;
+
+          if (adapted.wasAdapted && todaySession.status === "PLANNED") {
+            await supabase
+              .from("training_plan_sessions")
+              .update({
+                status: "ADAPTED",
+                adaptation_note: adapted.adaptationReason,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", todaySession.id);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal if training plan tables aren't populated yet
+    }
 
     const { plan, source, modelUsed } = await synthesizeDailyPlan(stateVector);
 

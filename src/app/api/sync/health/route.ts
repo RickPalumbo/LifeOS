@@ -6,6 +6,7 @@ import {
 } from "@/lib/health/load";
 import { HealthSyncPayloadSchema } from "@/lib/schemas/lifeos.schema";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { syncAndMatchActiveTrainingPlan } from "@/lib/training-plan/matcher";
 import type {
   BiometricsDailyRow,
   NutritionLogRow,
@@ -187,6 +188,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           },
           { status: 500 }
         );
+      }
+
+      try {
+        await syncAndMatchActiveTrainingPlan();
+      } catch {
+        // Non-fatal
       }
     }
 

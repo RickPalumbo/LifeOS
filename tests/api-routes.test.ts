@@ -223,6 +223,19 @@ describe("POST /api/sync/health", () => {
             insert: insertWorkouts,
           };
         }
+        if (table === "training_plans") {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
         throw new Error(`Unexpected table: ${table}`);
       },
     });
@@ -978,6 +991,19 @@ describe("Unified Hub API Routes (/api/workouts, /api/logs/*, /api/decision/toda
           return {
             select: () => ({
               order: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          };
+        }
+        if (table === "training_plans") {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
             }),
           };
         }

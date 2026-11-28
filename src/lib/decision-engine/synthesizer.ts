@@ -228,22 +228,66 @@ export function buildDeterministicFallbackPlan(
 
   const slotWindowLabel = `${formatTimeHHMM(bestSlot.startIso)}–${formatTimeHHMM(bestSlot.endIso)}`;
   const weatherNote = `${bestSlot.weatherLabel}, ${bestSlot.temperatureC}°C, pioggia ${bestSlot.precipitationProbability}%`;
+  const adapted = state.adaptedSession;
+  const blocksDescription =
+    adapted && adapted.blocks.length > 0
+      ? " | Blocchi: " +
+        adapted.blocks
+          .map(
+            (b) =>
+              `${b.repeat && b.repeat > 1 ? `${b.repeat}x ` : ""}${b.label}${b.targetPaceMinKm ? ` @ ${b.targetPaceMinKm}` : ""}`
+          )
+          .join(" → ")
+      : "";
+
+  if (adapted && adapted.sessionType === "REST") {
+    return DailyPlanOutputSchema.parse({
+      verdictColor: "RED",
+      runDecision: {
+        action: "REST",
+        title: adapted.adaptedTitle,
+        targetDistanceKm: 0,
+        targetDurationMin: 0,
+        targetPaceMinKm: "-",
+        recommendedSlot: null,
+        rationale: adapted.adaptationReason,
+      },
+      nutritionPlan: {
+        adjustedCaloriesKcal: Math.round(nutritionBalance.targetCaloriesKcal),
+        remainingCarbsG: nutritionBalance.remainingCarbsG,
+        remainingProteinG: nutritionBalance.remainingProteinG,
+        remainingFatG: nutritionBalance.remainingFatG,
+        preRunFueling:
+          "Nessuna corsa prevista oggi: mantieni idratazione costante.",
+        nextMealAdvice,
+      },
+      proposedCalendarEvents: [],
+    });
+  }
 
   if (state.maxAllowedIntensity === "QUALITY_RUN") {
-    const eventTitle = "[LifeOS] Corsa Qualità 12 km (Sub-2h HM)";
+    const distKm = adapted ? adapted.targetDistanceKm : 12;
+    const durMin = adapted ? adapted.targetDurationMin : 65;
+    const pace = adapted ? adapted.targetPaceMinKm : "5:25/km";
+    const runTitle = adapted
+      ? adapted.adaptedTitle
+      : "Qualità Mezza Maratona: 12 km Passo Gara";
+    const eventTitle = `[LifeOS] ${runTitle}`;
     return DailyPlanOutputSchema.parse({
       verdictColor: "GREEN",
       runDecision: {
         action: "QUALITY_RUN",
-        title: "Qualità Mezza Maratona: 12 km Passo Gara",
-        targetDistanceKm: 12,
-        targetDurationMin: 65,
-        targetPaceMinKm: "5:25/km",
+        title: runTitle,
+        targetDistanceKm: distKm,
+        targetDurationMin: durMin,
+        targetPaceMinKm: pace,
         recommendedSlot: {
           startIso: bestSlot.startIso,
           endIso: bestSlot.endIso,
         },
-        rationale: `Readiness ottimale (${state.readinessScore}/100) con ACWR in zona sicura (${state.acwr}). Finestra ideale ${slotWindowLabel} (${weatherNote}) per lavorare sul ritmo gara sub-2h (~5:25/km).`,
+        rationale: adapted
+          ? `${adapted.adaptationReason} Finestra ideale ${slotWindowLabel} (${weatherNote}).`
+          : `Readiness ottimale (${state.readinessScore}/100) con ACWR in zona sicura (${state.acwr}). Finestra ideale ${slotWindowLabel} (${weatherNote}) per lavorare sul ritmo gara sub-2h (~5:25/km).`,
       },
       nutritionPlan: {
         adjustedCaloriesKcal: Math.round(nutritionBalance.targetCaloriesKcal),
@@ -256,7 +300,7 @@ export function buildDeterministicFallbackPlan(
       proposedCalendarEvents: [
         {
           title: eventTitle,
-          description: `12 km con blocco centrale a ritmo mezza maratona (~5:25/km) + doccia. Meteo: ${weatherSummary.summaryLabel}, ${bestSlot.temperatureC}°C.`,
+          description: `${distKm} km @ ${pace}${blocksDescription}. Meteo: ${weatherSummary.summaryLabel}, ${bestSlot.temperatureC}°C.`,
           startIso: bestSlot.startIso,
           endIso: bestSlot.endIso,
           category: "RUN",
@@ -265,20 +309,28 @@ export function buildDeterministicFallbackPlan(
     });
   }
 
-  const easyTitle = "[LifeOS] Corsa Facile Aerobica 8 km";
+  const easyDist = adapted ? adapted.targetDistanceKm : 8;
+  const easyDur = adapted ? adapted.targetDurationMin : 46;
+  const easyPace = adapted ? adapted.targetPaceMinKm : "5:45/km";
+  const easyRunTitle = adapted
+    ? adapted.adaptedTitle
+    : "Corsa Facile Aerobica 8 km";
+  const easyTitle = `[LifeOS] ${easyRunTitle}`;
   return DailyPlanOutputSchema.parse({
     verdictColor: "YELLOW",
     runDecision: {
       action: "EASY_RUN",
-      title: "Corsa Facile Aerobica 8 km",
-      targetDistanceKm: 8,
-      targetDurationMin: 46,
-      targetPaceMinKm: "5:45/km",
+      title: easyRunTitle,
+      targetDistanceKm: easyDist,
+      targetDurationMin: easyDur,
+      targetPaceMinKm: easyPace,
       recommendedSlot: {
         startIso: bestSlot.startIso,
         endIso: bestSlot.endIso,
       },
-      rationale: `Readiness ${state.readinessScore}/100 e ACWR ${state.acwr} consigliano uno stimolo aerobico controllato senza accumulare fatica eccessiva. Slot migliore ${slotWindowLabel} (${weatherNote}).`,
+      rationale: adapted
+        ? `${adapted.adaptationReason} Slot migliore ${slotWindowLabel} (${weatherNote}).`
+        : `Readiness ${state.readinessScore}/100 e ACWR ${state.acwr} consigliano uno stimolo aerobico controllato senza accumulare fatica eccessiva. Slot migliore ${slotWindowLabel} (${weatherNote}).`,
     },
     nutritionPlan: {
       adjustedCaloriesKcal: Math.round(nutritionBalance.targetCaloriesKcal),
@@ -291,7 +343,7 @@ export function buildDeterministicFallbackPlan(
     proposedCalendarEvents: [
       {
         title: easyTitle,
-        description: `8 km corsa facile aerobica a ~5:45/km + doccia. Meteo: ${weatherSummary.summaryLabel}, ${bestSlot.temperatureC}°C.`,
+        description: `${easyDist} km @ ${easyPace}${blocksDescription}. Meteo: ${weatherSummary.summaryLabel}, ${bestSlot.temperatureC}°C.`,
         startIso: bestSlot.startIso,
         endIso: bestSlot.endIso,
         category: "RUN",
@@ -310,7 +362,8 @@ function buildSystemPrompt(): string {
     "2. Se action non è REST, recommendedSlot DEVE corrispondere esattamente a uno degli oggetti { startIso, endIso } presenti in state.candidateSlots.",
     "3. Se state.candidateSlots è vuoto, imposta action='REST', verdictColor='RED', targetDistanceKm=0, targetDurationMin=0, recommendedSlot=null.",
     "4. Rispetta i macro residui di state.nutritionBalance e il blocco digestivo state.digestiveLockUntil.",
-    "5. Ogni evento RUN o RECOVERY in proposedCalendarEvents deve avere startIso/endIso uguali a recommendedSlot (e nessun evento RUN se action='REST'). Max 6 eventi.",
+    "5. Se state.adaptedSession è presente, rispetta la seduta adattata del piano Gemini (distanza, passo target e blocchi) spiegando nella rationale eventuale adattamento rispetto al piano originale.",
+    "6. Ogni evento RUN o RECOVERY in proposedCalendarEvents deve avere startIso/endIso uguali a recommendedSlot (e nessun evento RUN se action='REST'). Max 6 eventi.",
   ].join("\n");
 }
 

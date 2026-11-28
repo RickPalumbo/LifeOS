@@ -6,6 +6,7 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
 import { getTodayDateString, toRomeIso } from "@/lib/time";
+import { syncAndMatchActiveTrainingPlan } from "@/lib/training-plan/matcher";
 import type { WorkoutLogRow } from "@/types/lifeos";
 
 export const dynamic = "force-dynamic";
@@ -103,6 +104,12 @@ export async function POST(request: Request): Promise<NextResponse> {
           updated_at: new Date().toISOString(),
         })
         .eq("date", date);
+    }
+
+    try {
+      await syncAndMatchActiveTrainingPlan();
+    } catch {
+      // Non-fatal
     }
 
     return NextResponse.json(

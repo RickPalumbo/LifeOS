@@ -9,6 +9,7 @@ import {
 import { computeSingleWorkoutLoad } from "@/lib/health/load";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { getTodayDateString, shiftDateString, toRomeIso } from "@/lib/time";
+import { syncAndMatchActiveTrainingPlan } from "@/lib/training-plan/matcher";
 import type {
   BiometricsDailyRow,
   GoogleHealthSyncResult,
@@ -541,6 +542,14 @@ export async function syncGoogleHealthData(
       throw new Error(
         `Errore salvataggio dati Google Health: ${upsertErr.message}`
       );
+    }
+  }
+
+  if (workouts.length > 0) {
+    try {
+      await syncAndMatchActiveTrainingPlan();
+    } catch {
+      // Matching failure must not break health sync response
     }
   }
 

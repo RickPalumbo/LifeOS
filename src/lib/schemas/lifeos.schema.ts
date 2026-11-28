@@ -169,3 +169,45 @@ export const GoogleTaskUpdateSchema = z.object({
   taskListId: z.string().trim().min(1).max(120),
   completed: z.boolean(),
 });
+
+export const WorkoutBlockSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  phase: z.enum(["WARMUP", "MAIN", "INTERVAL", "RECOVERY", "COOLDOWN"]),
+  repeat: z.number().int().min(1).max(50).optional(),
+  distanceKm: z.number().min(0).max(60).optional(),
+  durationMin: z.number().min(0).max(360).optional(),
+  targetPaceMinKm: z.string().trim().min(1).max(32).optional(),
+  notes: z.string().trim().max(200).optional(),
+});
+
+export const ParsedPlanSessionSchema = z.object({
+  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD"),
+  weekNumber: z.number().int().min(1).max(52),
+  sessionType: z.enum([
+    "QUALITY_RUN",
+    "EASY_RUN",
+    "LONG_RUN",
+    "TEMPO",
+    "INTERVALS",
+    "RECOVERY",
+    "REST",
+  ]),
+  title: z.string().trim().min(1).max(160),
+  targetDistanceKm: z.number().min(0).max(60),
+  targetDurationMin: z.number().int().min(0).max(360),
+  targetPaceMinKm: z.string().trim().min(1).max(32),
+  blocks: z.array(WorkoutBlockSchema).max(12),
+});
+
+export const ParsedTrainingPlanSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  goal: z.string().trim().max(200).nullable(),
+  sessions: z.array(ParsedPlanSessionSchema).min(1).max(120),
+});
+
+export const TrainingPlanImportRequestSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  goal: z.string().trim().max(200).optional(),
+  startDate: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").optional(),
+  rawText: z.string().trim().min(10).max(30000),
+});

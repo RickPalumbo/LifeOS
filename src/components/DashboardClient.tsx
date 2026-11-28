@@ -34,12 +34,14 @@ import { NutritionHistoryPanel } from "@/components/NutritionHistoryPanel";
 import { OverviewKpiStrip } from "@/components/OverviewKpiStrip";
 import { StickyApproveBar } from "@/components/StickyApproveBar";
 import { TodosPanel } from "@/components/TodosPanel";
+import { TrainingPlanPanel } from "@/components/TrainingPlanPanel";
 import { UnifiedTimeline } from "@/components/UnifiedTimeline";
 import { WorkoutsPanel } from "@/components/WorkoutsPanel";
 
 type HubViewTab =
   | "all"
   | "plan"
+  | "training"
   | "todos"
   | "workouts"
   | "biometrics"
@@ -50,9 +52,13 @@ interface ToastBanner {
   message: string;
 }
 
+const HEALTH_AUTOSYNC_KEY = "lifeos_last_health_autosync_ms";
+const HEALTH_AUTOSYNC_INTERVAL_MS = 15 * 60 * 1000;
+
 const VIEW_TABS: ReadonlyArray<{ id: HubViewTab; label: string }> = [
   { id: "all", label: "Tutto" },
   { id: "plan", label: "Piano & Agenda" },
+  { id: "training", label: "Piano Corsa" },
   { id: "todos", label: "To-Do" },
   { id: "workouts", label: "Allenamenti" },
   { id: "biometrics", label: "Biometria" },
@@ -248,6 +254,42 @@ export function DashboardClient() {
       const loaded = await fetchTodayData(selectedDate);
       if (justConnected && loaded?.googleHealthConnected) {
         await handleSyncGoogleHealth(90);
+        return;
+      }
+
+      if (!justConnected && loaded?.googleHealthConnected) {
+        try {
+          const lastSyncRaw = window.sessionStorage.getItem(HEALTH_AUTOSYNC_KEY);
+          const lastSyncMs = lastSyncRaw ? Number(lastSyncRaw) : 0;
+          if (
+            !Number.isFinite(lastSyncMs) ||
+            Date.now() - lastSyncMs >= HEALTH_AUTOSYNC_INTERVAL_MS
+          ) {
+            window.sessionStorage.setItem(
+              HEALTH_AUTOSYNC_KEY,
+              String(Date.now())
+            );
+            const syncRes = await fetch("/api/sync/google-health", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ days: 14 }),
+            });
+            if (syncRes.ok) {
+              const syncBody = (await syncRes.json()) as {
+                syncedDays?: number;
+                syncedWorkouts?: number;
+              };
+              if (
+                (syncBody.syncedDays ?? 0) > 0 ||
+                (syncBody.syncedWorkouts ?? 0) > 0
+              ) {
+                await fetchTodayData(selectedDate);
+              }
+            }
+          }
+        } catch {
+          // Silent background auto-sync failure
+        }
       }
     })();
   }, [fetchTodayData, handleSyncGoogleHealth, selectedDate]);
@@ -829,6 +871,14 @@ export function DashboardClient() {
                       onNotify={notify}
                     />
 
+                    <TrainingPlanPanel
+                      defaultDate={data.date}
+                      activePlan={data.activeTrainingPlan}
+                      sessions={data.trainingPlanSessions}
+                      onRefresh={loadToday}
+                      onNotify={notify}
+                    />
+
                     <WorkoutsPanel
                       defaultDate={data.date}
                       workouts={data.workoutsHistory}
@@ -897,6 +947,16 @@ export function DashboardClient() {
                     onNotify={notify}
                   />
                 </div>
+              )}
+
+              {activeTab === "training" && (
+                <TrainingPlanPanel
+                  defaultDate={data.date}
+                  activePlan={data.activeTrainingPlan}
+                  sessions={data.trainingPlanSessions}
+                  onRefresh={loadToday}
+                  onNotify={notify}
+                />
               )}
 
               {activeTab === "todos" && (
