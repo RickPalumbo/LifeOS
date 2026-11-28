@@ -29,13 +29,13 @@ export interface ParsedTrainingPlanOutput {
 }
 
 const DAY_NAME_OFFSET: ReadonlyArray<{ pattern: RegExp; offset: number }> = [
-  { pattern: /\b(?:luned[iì]|lun|monday|mon)\b/i, offset: 0 },
-  { pattern: /\b(?:marted[iì]|mar|tuesday|tue)\b/i, offset: 1 },
-  { pattern: /\b(?:mercoled[iì]|mer|wednesday|wed)\b/i, offset: 2 },
-  { pattern: /\b(?:gioved[iì]|gio|thursday|thu)\b/i, offset: 3 },
-  { pattern: /\b(?:venerd[iì]|ven|friday|fri)\b/i, offset: 4 },
-  { pattern: /\b(?:sabato|sab|saturday|sat)\b/i, offset: 5 },
-  { pattern: /\b(?:domenica|dom|sunday|sun)\b/i, offset: 6 },
+  { pattern: /(?:^|[\s*|•#-])(?:luned[iì]|lun|monday|mon)(?=$|[\s:,–—-])/i, offset: 0 },
+  { pattern: /(?:^|[\s*|•#-])(?:marted[iì]|mar|tuesday|tue)(?=$|[\s:,–—-])/i, offset: 1 },
+  { pattern: /(?:^|[\s*|•#-])(?:mercoled[iì]|mer|wednesday|wed)(?=$|[\s:,–—-])/i, offset: 2 },
+  { pattern: /(?:^|[\s*|•#-])(?:gioved[iì]|gio|thursday|thu)(?=$|[\s:,–—-])/i, offset: 3 },
+  { pattern: /(?:^|[\s*|•#-])(?:venerd[iì]|ven|friday|fri)(?=$|[\s:,–—-])/i, offset: 4 },
+  { pattern: /(?:^|[\s*|•#-])(?:sabato|sab|saturday|sat)(?=$|[\s:,–—-])/i, offset: 5 },
+  { pattern: /(?:^|[\s*|•#-])(?:domenica|dom|sunday|sun)(?=$|[\s:,–—-])/i, offset: 6 },
 ];
 
 const ITALIAN_MONTHS: ReadonlyArray<{ regex: RegExp; month: number }> = [
@@ -93,21 +93,21 @@ function classifySessionType(text: string): PlannedSessionType {
   ) {
     return "INTERVALS";
   }
-  if (/\b(?:scarico|recupero|rigenerante|recovery|mobilit[àa])\b/.test(lower)) {
+  if (/\b(?:scarico|recupero|rigenerante|recovery)\b|mobilit[àa](?=$|[\s:,.-])/i.test(lower)) {
     return "RECOVERY";
+  }
+  if (/\b(?:lungo|long\s*run|lunghissimo)\b/.test(lower)) {
+    return "LONG_RUN";
   }
   if (/\b(?:tempo|medio|soglia|threshold|progressivo)\b/.test(lower)) {
     return "TEMPO";
   }
   if (
-    /\b(?:gara|stramilano|half\s*marathon|test\s+\d+|qualit[àa]|ritmo\s*gara|mezza)\b/.test(
+    /\b(?:gara|stramilano|half\s*marathon|test\s+\d+|ritmo\s*gara|mezza)\b|qualit[àa](?=$|[\s:,.-])/i.test(
       lower
     )
   ) {
     return "QUALITY_RUN";
-  }
-  if (/\b(?:lungo|long\s*run|lunghissimo)\b/.test(lower)) {
-    return "LONG_RUN";
   }
   return "EASY_RUN";
 }
@@ -547,18 +547,26 @@ interface RawSessionCard {
   lines: string[];
 }
 
+function hasItalianMonthName(text: string): boolean {
+  const matches = text.match(/\b\d{1,2}\s+([A-Za-zàèéìòù]+)\b/gi);
+  if (!matches) return false;
+  return matches.some((chunk) => {
+    const word = chunk.replace(/^\d{1,2}\s+/, "").trim().toLowerCase();
+    return ITALIAN_MONTHS.some((entry) => entry.regex.test(word));
+  });
+}
+
 function isDayCardHeader(line: string): boolean {
   const cleaned = line.replace(/^[-*•#\s]+/, "").replace(/\*\*/g, "");
   const hasWeekday = DAY_NAME_OFFSET.some((entry) => entry.pattern.test(cleaned));
   if (!hasWeekday) return false;
-  // Exclude prose metadata lines mentioning a day name
   if (/^(?:distanza|passo|sforzo|focus|note)\b/i.test(cleaned)) {
     return false;
   }
   return (
-    /\b\d{1,2}\s+[A-Za-zàèéìòù]+/.test(cleaned) ||
-    /\d{4}-\d{2}-\d{2}/.test(cleaned) ||
-    /\s[–—-]\s/.test(cleaned)
+    Boolean(parseExplicitDate(cleaned)) ||
+    hasItalianMonthName(cleaned) ||
+    (!/\d+(?:[.,]\d+)?\s*km\b/i.test(cleaned) && /\s[–—-]\s/.test(cleaned))
   );
 }
 
