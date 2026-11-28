@@ -5,7 +5,11 @@ import {
   Activity,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
+  Download,
+  HeartPulse,
   Loader2,
   Plus,
   Sparkles,
@@ -13,6 +17,7 @@ import {
   Watch,
   X,
 } from "lucide-react";
+import { buildWatchStructuredWorkout } from "@/lib/training-plan/watch-export";
 import type {
   PlanSessionStatus,
   TrainingPlanRow,
@@ -95,6 +100,7 @@ export function TrainingPlanPanel({
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+  const [expandedWatchIds, setExpandedWatchIds] = useState<Record<string, boolean>>({});
 
   const stats = useMemo(() => {
     const runningSessions = sessions.filter((s) => s.session_type !== "REST");
@@ -195,26 +201,28 @@ export function TrainingPlanPanel({
 
   async function handleCopySessionJson(session: TrainingPlanSessionRow) {
     try {
-      const exportPayload = {
-        date: session.date,
-        title: session.title,
-        sessionType: session.session_type,
-        targetDistanceKm: session.target_distance_km,
-        targetDurationMin: session.target_duration_min,
-        targetPaceMinKm: session.target_pace_min_km,
-        blocks: session.blocks,
-      };
+      const watchWorkout = buildWatchStructuredWorkout(session);
       await navigator.clipboard.writeText(
-        JSON.stringify(exportPayload, null, 2)
+        JSON.stringify(watchWorkout.healthConnectRecord, null, 2)
       );
       setCopiedSessionId(session.id);
-      onNotify("success", `JSON strutturato copiato per "${session.title}".`);
+      onNotify(
+        "success",
+        `Record Health Connect copiato per "${session.title}".`
+      );
       window.setTimeout(() => {
         setCopiedSessionId((prev) => (prev === session.id ? null : prev));
       }, 2000);
     } catch {
       onNotify("error", "Impossibile copiare negli appunti.");
     }
+  }
+
+  function toggleWatchDrawer(sessionId: string, isToday: boolean) {
+    setExpandedWatchIds((prev) => {
+      const current = prev[sessionId] ?? isToday;
+      return { ...prev, [sessionId]: !current };
+    });
   }
 
   return (
@@ -390,6 +398,11 @@ export function TrainingPlanPanel({
               const badge = STATUS_BADGE[session.status];
               const isToday = session.date === defaultDate;
               const deltaText = formatPaceDelta(session.pace_delta_sec_per_km);
+              const watchWorkout =
+                session.session_type !== "REST"
+                  ? buildWatchStructuredWorkout(session)
+                  : null;
+              const isWatchOpen = expandedWatchIds[session.id] ?? isToday;
 
               return (
                 <article
@@ -416,6 +429,12 @@ export function TrainingPlanPanel({
                         >
                           {badge.label}
                         </span>
+                        {watchWorkout && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                            <HeartPulse className="h-3 w-3" aria-hidden="true" />
+                            {watchWorkout.watchModeLabel} • {watchWorkout.primaryHrZone.minBpm}-{watchWorkout.primaryHrZone.maxBpm} bpm
+                          </span>
+                        )}
                       </div>
 
                       <h3 className="mt-1 text-xs font-bold text-zinc-100">
@@ -441,24 +460,47 @@ export function TrainingPlanPanel({
                       </div>
                     </div>
 
-                    {session.blocks.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCopySessionJson(session)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
-                      >
-                        {copiedSessionId === session.id ? (
-                          <>
-                            <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-                            <span>Copiato</span>
-                          </>
-                        ) : (
-                          <>
-                            <ClipboardCopy className="h-3 w-3" aria-hidden="true" />
-                            <span>Copia JSON</span>
-                          </>
-                        )}
-                      </button>
+                    {watchWorkout && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleWatchDrawer(session.id, isToday)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/20"
+                        >
+                          <Watch className="h-3 w-3" aria-hidden="true" />
+                          <span>Configura su Pixel Watch 4</span>
+                          {isWatchOpen ? (
+                            <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </button>
+                        <a
+                          href={`/api/watch/planned-workouts?format=tcx&sessionId=${encodeURIComponent(session.id)}`}
+                          download={`lifeos-workout-${session.date}.tcx`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                        >
+                          <Download className="h-3 w-3" aria-hidden="true" />
+                          <span>Scarica .tcx</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopySessionJson(session)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                        >
+                          {copiedSessionId === session.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                              <span>Copiato</span>
+                            </>
+                          ) : (
+                            <>
+                              <ClipboardCopy className="h-3 w-3" aria-hidden="true" />
+                              <span>Copia Health Connect JSON</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -484,6 +526,48 @@ export function TrainingPlanPanel({
                             : ""}
                         </span>
                       ))}
+                    </div>
+                  )}
+
+                  {watchWorkout && isWatchOpen && (
+                    <div className="mt-2.5 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-zinc-200">
+                          Setup Fitbit Exercise — Pixel Watch 4
+                        </span>
+                        <span className="text-zinc-400">
+                          Auto-Lap: {watchWorkout.watchSettings.autoLapKm} km • Avviso passo ±{watchWorkout.watchSettings.paceAlertBandSec}s/km
+                        </span>
+                      </div>
+                      <ol className="mt-2 space-y-1.5">
+                        {watchWorkout.blocks.map((block, bIdx) => (
+                          <li
+                            key={`${session.id}-wb-${bIdx}`}
+                            className="rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-1.5 text-[11px]"
+                          >
+                            <div className="font-semibold text-zinc-100">
+                              {bIdx + 1}.{" "}
+                              {block.repetitions > 1
+                                ? `Ripeti ${block.repetitions}x:`
+                                : block.title}
+                            </div>
+                            <ul className="mt-1 space-y-0.5 pl-3 text-zinc-300">
+                              {block.steps.map((step, sIdx) => (
+                                <li key={`${session.id}-wb-${bIdx}-s-${sIdx}`}>
+                                  • {step.title}:{" "}
+                                  {step.completionGoal.type === "DISTANCE_METERS"
+                                    ? `${(step.completionGoal.value / 1000).toFixed(step.completionGoal.value % 1000 === 0 ? 1 : 2)} km`
+                                    : `${Math.round(step.completionGoal.value / 60)} min`}
+                                  {step.paceRangeMinKm
+                                    ? ` • Passo ${step.paceRangeMinKm}`
+                                    : ""}
+                                  {` • ${step.hrZone.minBpm}-${step.hrZone.maxBpm} bpm`}
+                                </li>
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ol>
                     </div>
                   )}
                 </article>

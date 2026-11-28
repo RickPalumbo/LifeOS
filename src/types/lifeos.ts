@@ -243,6 +243,62 @@ export interface AdaptedSessionSummary {
   recentAvgPaceDeltaSecPerKm: number | null;
 }
 
+export interface WatchHrZone {
+  zone: 1 | 2 | 3 | 4 | 5;
+  label: string;
+  minBpm: number;
+  maxBpm: number;
+}
+
+export interface HealthConnectPlannedStep {
+  phase: WorkoutBlockPhase;
+  title: string;
+  completionGoal: {
+    type: "DISTANCE_METERS" | "DURATION_SECONDS";
+    value: number;
+  };
+  speedTargetMps: {
+    min: number;
+    max: number;
+  } | null;
+  paceRangeMinKm: string | null;
+  hrZone: WatchHrZone;
+}
+
+export interface HealthConnectPlannedBlock {
+  title: string;
+  repetitions: number;
+  steps: HealthConnectPlannedStep[];
+}
+
+export interface WatchStructuredWorkout {
+  sessionId: string;
+  date: string;
+  title: string;
+  sessionType: PlannedSessionType;
+  watchModeLabel: string;
+  isAdapted: boolean;
+  adaptationReason: string | null;
+  targetDistanceKm: number;
+  targetDurationMin: number;
+  targetPaceMinKm: string;
+  primaryHrZone: WatchHrZone;
+  watchSettings: {
+    autoLapKm: number;
+    paceAlertBandSec: number;
+    includeWarmupCooldown: boolean;
+  };
+  blocks: HealthConnectPlannedBlock[];
+  healthConnectRecord: {
+    recordType: "PlannedExerciseSessionRecord";
+    exerciseType: "RUNNING";
+    title: string;
+    notes: string;
+    startDate: string;
+    blocks: HealthConnectPlannedBlock[];
+  };
+}
+
 export interface DecisionStateVector {
   date: string;
   readinessScore: number;
