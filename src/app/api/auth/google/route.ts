@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import {
   buildGoogleAuthUrl,
   isGoogleOAuthConfigured,
@@ -7,7 +7,7 @@ import {
   shouldUseSecureCookie,
 } from "@/lib/google-calendar";
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.json(
       {
@@ -18,8 +18,11 @@ export async function GET(): Promise<NextResponse> {
     );
   }
 
+  const scopeParam = new URL(request.url).searchParams.get("scope");
+  const mode = scopeParam === "health" ? "health" : "default";
+
   const state = randomBytes(16).toString("hex");
-  const authUrl = buildGoogleAuthUrl(state);
+  const authUrl = buildGoogleAuthUrl(state, mode);
 
   const response = NextResponse.redirect(authUrl);
   response.cookies.set(OAUTH_STATE_COOKIE_NAME, state, {

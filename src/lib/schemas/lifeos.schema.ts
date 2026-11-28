@@ -157,3 +157,15 @@ export const IcalFeedCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
   url: z.string().trim().min(8).max(1000),
 });
+
+export const GoogleTaskCreateSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  dueDate: z.string().regex(dateRegex, "Date must be YYYY-MM-DD").nullable().optional(),
+  notes: z.string().trim().max(500).optional(),
+  taskListId: z.string().trim().min(1).max(120).optional(),
+});
+
+export const GoogleTaskUpdateSchema = z.object({
+  taskListId: z.string().trim().min(1).max(120),
+  completed: z.boolean(),
+});

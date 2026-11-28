@@ -11,6 +11,8 @@ const {
   mockIsSupabaseConfigured,
   mockInsertLifeOSEvents,
   mockGetTodayEvents,
+  mockGetGrantedGoogleScopes,
+  mockGetGoogleTasks,
   mockFetchMilanoWeather,
   mockSynthesizeDailyPlan,
 } = vi.hoisted(() => ({
@@ -18,6 +20,10 @@ const {
   mockIsSupabaseConfigured: vi.fn(() => true),
   mockInsertLifeOSEvents: vi.fn(),
   mockGetTodayEvents: vi.fn(),
+  mockGetGrantedGoogleScopes: vi.fn().mockResolvedValue([]),
+  mockGetGoogleTasks: vi
+    .fn()
+    .mockResolvedValue({ connected: false, enabled: false, tasks: [] }),
   mockFetchMilanoWeather: vi.fn(),
   mockSynthesizeDailyPlan: vi.fn(),
 }));
@@ -39,8 +45,16 @@ vi.mock("@/lib/google-calendar", () => {
     GoogleCalendarAuthError,
     insertLifeOSEvents: mockInsertLifeOSEvents,
     getTodayEvents: mockGetTodayEvents,
+    getGrantedGoogleScopes: mockGetGrantedGoogleScopes,
+    hasGoogleHealthScope: vi.fn((scopes: string[]) =>
+      scopes.some((s) => s.includes("/auth/googlehealth."))
+    ),
   };
 });
+
+vi.mock("@/lib/google-tasks", () => ({
+  getGoogleTasks: mockGetGoogleTasks,
+}));
 
 vi.mock("@/lib/decision-engine/weather", () => ({
   fetchMilanoWeather: mockFetchMilanoWeather,

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { getTodayEvents } from "@/lib/google-calendar";
+import {
+  getGrantedGoogleScopes,
+  getTodayEvents,
+  hasGoogleHealthScope,
+} from "@/lib/google-calendar";
+import { getGoogleTasks } from "@/lib/google-tasks";
 import {
   getSupabaseAdminClient,
   isSupabaseConfigured,
@@ -11,6 +16,7 @@ import type {
   DailyPlanRow,
   DashboardDataResponse,
   DecisionSource,
+  GoogleTasksResult,
   IcalFeedRow,
   NutritionLogRow,
   TodoRow,
@@ -92,6 +98,22 @@ export async function GET(request: Request): Promise<NextResponse> {
       }
     };
 
+    const safeGetTasks = async (): Promise<GoogleTasksResult> => {
+      try {
+        return await getGoogleTasks();
+      } catch {
+        return { connected: false, enabled: false, tasks: [] };
+      }
+    };
+
+    const safeGetScopes = async (): Promise<string[]> => {
+      try {
+        return await getGrantedGoogleScopes();
+      } catch {
+        return [];
+      }
+    };
+
     const [
       planRes,
       biometricsRes,
@@ -100,6 +122,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       todosRes,
       icalFeedsRes,
       calendarResult,
+      googleTasksResult,
+      grantedScopes,
     ] = await Promise.all([
       supabase
         .from("daily_plans")
@@ -136,6 +160,8 @@ export async function GET(request: Request): Promise<NextResponse> {
         .select("*")
         .order("created_at", { ascending: false }),
       safeGetEvents(),
+      safeGetTasks(),
+      safeGetScopes(),
     ]);
 
     if (planRes.error) {
@@ -227,6 +253,10 @@ export async function GET(request: Request): Promise<NextResponse> {
       workoutsHistory,
       todos: (todosRes.data ?? []) as TodoRow[],
       icalFeeds: (icalFeedsRes.data ?? []) as IcalFeedRow[],
+      googleTasksConnected: googleTasksResult.connected,
+      googleTasksErrorHint: googleTasksResult.errorHint ?? null,
+      googleTasks: googleTasksResult.tasks,
+      googleHealthConnected: hasGoogleHealthScope(grantedScopes),
       planRecord: planRow
         ? {
             stateVector: planRow.state_vector,

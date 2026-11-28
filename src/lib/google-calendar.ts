@@ -20,6 +20,13 @@ const TOKEN_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 const GOOGLE_CALENDAR_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.readonly",
+  "https://www.googleapis.com/auth/tasks",
+];
+
+const GOOGLE_HEALTH_SCOPES = [
+  "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
+  "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
+  "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
 ];
 
 const CATEGORY_COLOR_ID: Record<ProposedEventCategory, string> = {
@@ -91,13 +98,20 @@ function createOAuth2Client(): OAuth2Client {
   return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 }
 
-export function buildGoogleAuthUrl(state: string): string {
+export function buildGoogleAuthUrl(
+  state: string,
+  mode: "default" | "health" = "default"
+): string {
   const oauth2Client = createOAuth2Client();
+  const scopes =
+    mode === "health"
+      ? [...GOOGLE_CALENDAR_SCOPES, ...GOOGLE_HEALTH_SCOPES]
+      : GOOGLE_CALENDAR_SCOPES;
   return oauth2Client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: true,
-    scope: GOOGLE_CALENDAR_SCOPES,
+    scope: scopes,
     state,
   });
 }
@@ -323,7 +337,23 @@ export async function isCalendarConnected(): Promise<boolean> {
   return tokens !== null;
 }
 
-function isInvalidGrantError(err: unknown, depth = 0): boolean {
+export async function getGrantedGoogleScopes(): Promise<string[]> {
+  const tokens = await loadStoredTokens();
+  if (!tokens?.scope) {
+    return [];
+  }
+  return tokens.scope.split(/\s+/).filter(Boolean);
+}
+
+export function hasGoogleTasksScope(scopes: string[]): boolean {
+  return scopes.some((s) => s.includes("/auth/tasks"));
+}
+
+export function hasGoogleHealthScope(scopes: string[]): boolean {
+  return scopes.some((s) => s.includes("/auth/googlehealth."));
+}
+
+export function isInvalidGrantError(err: unknown, depth = 0): boolean {
   if (depth > 3 || err === null || err === undefined) {
     return false;
   }
@@ -364,7 +394,7 @@ interface AuthenticatedClientHandle {
   flushPendingPersistence: () => Promise<void>;
 }
 
-async function getAuthenticatedOAuth2Client(): Promise<AuthenticatedClientHandle | null> {
+export async function getAuthenticatedOAuth2Client(): Promise<AuthenticatedClientHandle | null> {
   const stored = await loadStoredTokens();
   if (!stored) {
     return null;

@@ -7,6 +7,7 @@ import {
   CalendarCheck2,
   CheckCircle2,
   Cpu,
+  HeartPulse,
   LayoutGrid,
   Link2,
   LogOut,
@@ -113,6 +114,7 @@ export function DashboardClient() {
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [isDisconnecting, setIsDisconnecting] = useState<boolean>(false);
   const [isAddingWater, setIsAddingWater] = useState<boolean>(false);
+  const [isSyncingHealth, setIsSyncingHealth] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [banner, setBanner] = useState<ToastBanner | null>(null);
 
@@ -357,6 +359,42 @@ export function DashboardClient() {
     }
   }, [loadToday]);
 
+  const handleSyncGoogleHealth = useCallback(async () => {
+    setIsSyncingHealth(true);
+    setBanner(null);
+    try {
+      const response = await fetch("/api/sync/google-health", {
+        method: "POST",
+      });
+      const body = (await response.json()) as {
+        error?: string;
+        syncedDays?: number;
+        syncedWorkouts?: number;
+        warnings?: string[];
+      };
+      if (!response.ok) {
+        throw new Error(body.error || "Sincronizzazione Google Health fallita");
+      }
+      const warnSuffix =
+        body.warnings && body.warnings.length > 0
+          ? ` (${body.warnings[0]})`
+          : "";
+      setBanner({
+        type: body.warnings && body.warnings.length > 0 ? "info" : "success",
+        message: `Google Health sincronizzato: ${body.syncedDays ?? 0} giorni, ${body.syncedWorkouts ?? 0} allenamenti.${warnSuffix}`,
+      });
+      await loadToday();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Errore durante la sincronizzazione Google Health.";
+      setBanner({ type: "error", message });
+    } finally {
+      setIsSyncingHealth(false);
+    }
+  }, [loadToday]);
+
   const displayDate = formatItalianDate(data?.date ?? getTodayDateString());
   const modelBadge = formatModelBadge(
     data?.planRecord?.source ?? null,
@@ -541,7 +579,37 @@ export function DashboardClient() {
                   className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
                 >
                   <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Connetti Calendar</span>
+                  <span>Connetti Google (Calendar + Tasks)</span>
+                </a>
+              )}
+
+              {data?.googleHealthConnected ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncGoogleHealth()}
+                  disabled={isSyncingHealth}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  <HeartPulse
+                    className={`h-3.5 w-3.5 text-rose-400 ${
+                      isSyncingHealth ? "animate-pulse" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isSyncingHealth ? "Sync Health…" : "Sync Google Health"}
+                  </span>
+                </button>
+              ) : (
+                <a
+                  href="/api/auth/google?scope=health"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-[#18181B] px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:border-rose-500/40 hover:text-rose-200"
+                >
+                  <HeartPulse
+                    className="h-3.5 w-3.5 text-rose-400"
+                    aria-hidden="true"
+                  />
+                  <span>Collega Google Health</span>
                 </a>
               )}
 
@@ -695,6 +763,9 @@ export function DashboardClient() {
                     <TodosPanel
                       defaultDate={data.date}
                       todos={data.todos}
+                      googleTasks={data.googleTasks}
+                      googleTasksConnected={data.googleTasksConnected}
+                      googleTasksErrorHint={data.googleTasksErrorHint}
                       onRefresh={loadToday}
                       onNotify={notify}
                     />
@@ -754,6 +825,9 @@ export function DashboardClient() {
                 <TodosPanel
                   defaultDate={data.date}
                   todos={data.todos}
+                  googleTasks={data.googleTasks}
+                  googleTasksConnected={data.googleTasksConnected}
+                  googleTasksErrorHint={data.googleTasksErrorHint}
                   onRefresh={loadToday}
                   onNotify={notify}
                 />

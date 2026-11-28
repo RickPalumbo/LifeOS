@@ -136,6 +136,30 @@ export interface IcalFeedRow {
   created_at: string;
 }
 
+export interface GoogleTaskItem {
+  id: string;
+  taskListId: string;
+  taskListTitle: string;
+  title: string;
+  notes: string | null;
+  dueDate: string | null;
+  completed: boolean;
+}
+
+export interface GoogleTasksResult {
+  connected: boolean;
+  enabled: boolean;
+  tasks: GoogleTaskItem[];
+  errorHint?: string;
+}
+
+export interface GoogleHealthSyncResult {
+  ok: boolean;
+  syncedDays: number;
+  syncedWorkouts: number;
+  warnings: string[];
+}
+
 export interface DecisionStateVector {
   date: string;
   readinessScore: number;
@@ -299,6 +323,10 @@ export interface DashboardDataResponse {
   workoutsHistory: WorkoutLogRow[];
   todos: TodoRow[];
   icalFeeds: IcalFeedRow[];
+  googleTasksConnected: boolean;
+  googleTasksErrorHint: string | null;
+  googleTasks: GoogleTaskItem[];
+  googleHealthConnected: boolean;
   planRecord: {
     stateVector: DecisionStateVector;
     plan: DailyPlanOutput;
