@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Edit3, Loader2, X } from "lucide-react";
 import type { BiometricsDailyRow } from "@/types/lifeos";
 
@@ -23,14 +23,21 @@ interface MetricConfig {
   format: (value: number) => string;
 }
 
+function formatSleepMinutes(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
 const METRIC_CONFIGS: Record<MetricKey, MetricConfig> = {
   sleep: {
     label: "Sonno",
-    unit: "h",
+    unit: "min",
     stroke: "#818CF8",
     fill: "rgba(129, 140, 248, 0.16)",
-    extract: (r) => Number((r.sleep_total_min / 60).toFixed(2)),
-    format: (v) => `${v.toFixed(1)}h`,
+    extract: (r) => r.sleep_total_min,
+    format: formatSleepMinutes,
   },
   rhr: {
     label: "RHR",
@@ -96,6 +103,18 @@ export function BiometricsHistoryPanel({
   const [weightKg, setWeightKg] = useState(
     String(todayBiometrics?.weight_kg ?? 71.5)
   );
+
+  useEffect(() => {
+    setSleepTotalMin(String(todayBiometrics?.sleep_total_min ?? 430));
+    setSleepDeepMin(String(todayBiometrics?.sleep_deep_min ?? 85));
+    setSleepRemMin(String(todayBiometrics?.sleep_rem_min ?? 95));
+    setSleepEfficiency(String(todayBiometrics?.sleep_efficiency ?? 90));
+    setRestingHr(String(todayBiometrics?.resting_hr ?? 50));
+    setHrvRmssd(
+      todayBiometrics?.hrv_rmssd != null ? String(todayBiometrics.hrv_rmssd) : ""
+    );
+    setWeightKg(String(todayBiometrics?.weight_kg ?? 71.5));
+  }, [defaultDate, todayBiometrics]);
 
   const chartSlice = history.slice(-rangeDays);
   const cfg = METRIC_CONFIGS[selectedMetric];

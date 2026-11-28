@@ -87,6 +87,12 @@ function formatModelBadge(
   if (raw.toLowerCase().includes("gemma-4-31b")) {
     return "Gemma 4 31B (OpenRouter)";
   }
+  if (raw.toLowerCase().includes("gemma-4-26b")) {
+    return "Gemma 4 26B (OpenRouter)";
+  }
+  if (raw.toLowerCase().includes("nemotron")) {
+    return "Nemotron 3 Ultra (OpenRouter)";
+  }
   return raw;
 }
 

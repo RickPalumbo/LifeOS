@@ -245,6 +245,64 @@ export function parseGoogleHealthPayloads(params: {
   };
 }
 
+interface GoogleRpcErrorDetail {
+  reason?: string;
+  metadata?: {
+    activationUrl?: string;
+    consumer?: string;
+  };
+}
+
+interface GoogleErrorResponse {
+  error?: {
+    message?: string;
+    status?: string;
+    details?: GoogleRpcErrorDetail[];
+  };
+}
+
+async function parseGoogleHealthError(
+  response: Response,
+  dataType: string
+): Promise<{ warning: string; serviceDisabledUrl?: string }> {
+  let serviceDisabledUrl: string | undefined;
+  let detailMsg = "";
+
+  try {
+    const body = (await response.json()) as GoogleErrorResponse;
+    detailMsg = body.error?.message ?? "";
+    const disabledDetail = body.error?.details?.find(
+      (d) => d.reason === "SERVICE_DISABLED"
+    );
+    if (disabledDetail) {
+      serviceDisabledUrl =
+        disabledDetail.metadata?.activationUrl ||
+        "https://console.cloud.google.com/apis/library/health.googleapis.com";
+    }
+  } catch {
+    // Non-JSON error body
+  }
+
+  if (serviceDisabledUrl) {
+    return {
+      warning: `Google Health API non abilitata sul progetto Google Cloud. Abilitala su: ${serviceDisabledUrl}`,
+      serviceDisabledUrl,
+    };
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    return {
+      warning: detailMsg
+        ? `Google Health '${dataType}': ${detailMsg}`
+        : `Google Health '${dataType}' non autorizzato (HTTP ${response.status}).`,
+    };
+  }
+
+  return {
+    warning: `Errore lettura '${dataType}' da Google Health (HTTP ${response.status}).`,
+  };
+}
+
 async function fetchGoogleHealthDataType(
   accessToken: string,
   dataType: string,
@@ -253,6 +311,7 @@ async function fetchGoogleHealthDataType(
 ): Promise<{
   points: RawGoogleHealthDataPoint[];
   warning?: string;
+  serviceDisabledUrl?: string;
 }> {
   const startIsoUtc = `${startDate}T00:00:00Z`;
   const filterExpr = `interval.start_time >= "${startIsoUtc}"`;
@@ -289,15 +348,11 @@ async function fetchGoogleHealthDataType(
         continue;
       }
 
-      if (response.status === 403 || response.status === 404) {
-        return {
-          points: [],
-          warning: `Google Health '${dataType}' non autorizzato o API non abilitata (HTTP ${response.status}).`,
-        };
-      }
+      const parsedErr = await parseGoogleHealthError(response, dataType);
       return {
         points: allPoints,
-        warning: `Errore lettura '${dataType}' da Google Health (HTTP ${response.status}).`,
+        warning: parsedErr.warning,
+        serviceDisabledUrl: parsedErr.serviceDisabledUrl,
       };
     }
 
@@ -376,12 +431,34 @@ export async function syncGoogleHealthData(
     fetchGoogleHealthDataType(accessToken, "exercise", startDate, today),
   ]);
 
-  const warnings = [
-    sleepRes.warning,
-    rhrRes.warning,
-    weightRes.warning,
-    exerciseRes.warning,
-  ].filter((w): w is string => Boolean(w));
+  const disabledUrl =
+    sleepRes.serviceDisabledUrl ??
+    rhrRes.serviceDisabledUrl ??
+    weightRes.serviceDisabledUrl ??
+    exerciseRes.serviceDisabledUrl;
+
+  if (
+    disabledUrl &&
+    sleepRes.points.length === 0 &&
+    rhrRes.points.length === 0 &&
+    weightRes.points.length === 0 &&
+    exerciseRes.points.length === 0
+  ) {
+    throw new GoogleHealthScopeError(
+      `Google Health API disabilitata sul tuo progetto Google Cloud. Abilitala qui e attendi 1 minuto: ${disabledUrl}`
+    );
+  }
+
+  const warnings = Array.from(
+    new Set(
+      [
+        sleepRes.warning,
+        rhrRes.warning,
+        weightRes.warning,
+        exerciseRes.warning,
+      ].filter((w): w is string => Boolean(w))
+    )
+  );
 
   const { dayPatches, workouts } = parseGoogleHealthPayloads({
     sleepPoints: sleepRes.points,

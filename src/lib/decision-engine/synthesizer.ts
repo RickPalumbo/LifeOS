@@ -12,6 +12,10 @@ import type {
 
 const DEFAULT_DECISION_MODEL = "perplexity/decider-v1.3:free";
 const DEFAULT_OPENROUTER_FALLBACK_MODEL = "google/gemma-4-31b-it:free";
+const EXTRA_LIVE_FREE_MODELS = [
+  "google/gemma-4-26b-a4b-it:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+];
 
 function createOpenRouterClient(): OpenAI | null {
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -407,10 +411,13 @@ export async function synthesizeDailyPlan(
     };
   }
 
-  const candidateModels = [
-    primaryModel,
-    ...(fallbackModel && fallbackModel !== primaryModel ? [fallbackModel] : []),
-  ];
+  const candidateModels = Array.from(
+    new Set([
+      primaryModel,
+      ...(fallbackModel ? [fallbackModel] : []),
+      ...(options?.client ? [] : EXTRA_LIVE_FREE_MODELS),
+    ])
+  );
 
   const systemPrompt = buildSystemPrompt();
   const userPrompt = buildUserPrompt(state);
