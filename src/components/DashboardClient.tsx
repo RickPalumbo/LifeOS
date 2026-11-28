@@ -294,6 +294,52 @@ export function DashboardClient() {
     })();
   }, [fetchTodayData, handleSyncGoogleHealth, selectedDate]);
 
+  const isGoogleHealthConnected = data?.googleHealthConnected ?? false;
+
+  useEffect(() => {
+    if (!isGoogleHealthConnected) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+
+      void (async () => {
+        try {
+          window.sessionStorage.setItem(
+            HEALTH_AUTOSYNC_KEY,
+            String(Date.now())
+          );
+          const syncRes = await fetch("/api/sync/google-health", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ days: 7 }),
+          });
+          if (syncRes.ok) {
+            const syncBody = (await syncRes.json()) as {
+              syncedDays?: number;
+              syncedWorkouts?: number;
+            };
+            if (
+              (syncBody.syncedDays ?? 0) > 0 ||
+              (syncBody.syncedWorkouts ?? 0) > 0
+            ) {
+              await fetchTodayData(selectedDate);
+            }
+          }
+        } catch {
+          // Silent background periodic sync failure
+        }
+      })();
+    }, HEALTH_AUTOSYNC_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [fetchTodayData, isGoogleHealthConnected, selectedDate]);
+
   const handleGeneratePlan = useCallback(async () => {
     setIsGenerating(true);
     setBanner(null);

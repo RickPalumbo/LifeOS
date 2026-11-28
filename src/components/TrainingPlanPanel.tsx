@@ -557,7 +557,9 @@ export function TrainingPlanPanel({
                                   • {step.title}:{" "}
                                   {step.completionGoal.type === "DISTANCE_METERS"
                                     ? `${(step.completionGoal.value / 1000).toFixed(step.completionGoal.value % 1000 === 0 ? 1 : 2)} km`
-                                    : `${Math.round(step.completionGoal.value / 60)} min`}
+                                    : step.completionGoal.value % 60 === 0
+                                      ? `${step.completionGoal.value / 60} min`
+                                      : `${Math.floor(step.completionGoal.value / 60)}'${String(step.completionGoal.value % 60).padStart(2, "0")}"`}
                                   {step.paceRangeMinKm
                                     ? ` • Passo ${step.paceRangeMinKm}`
                                     : ""}

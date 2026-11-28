@@ -322,4 +322,97 @@ describe("POST /api/training-plan/import", () => {
     expect(body.matchedCount).toBe(1);
     expect(body.sessions[0]!.target_distance_km).toBe(8);
   });
+
+  it("parses multi-line Stramilano Gemini cards across year rollover, complex brackets, and RG tokens", () => {
+    const stramilanoSnippet = `
+Settimana 2 (24 – 29 Novembre)
+
+Martedì 24 Novembre – Fartlek Breve
+Distanza / Durata: ~7,5 km
+Passo target: 2 km a 6:10 min/km + 6x [2' veloci a 5:15–5:20 min/km + 2' recupero a 6:15 min/km] + 1,5 km a 6:15 min/km
+Sforzo percepito: RPE 4 nei tratti lenti / RPE 7–8 nei tratti veloci
+Focus Tecnico / Cadenza: Transizione fluida a 170–172 spm.
+
+Sabato 28 Novembre – Lungo Progressivo
+Distanza / Durata: 10,5 km
+Passo target: Primi 8 km a 6:05–6:15 min/km + ultimi 2,5 km a 5:40–5:45 min/km
+Sforzo percepito: RPE 4–5 / RPE 6–7
+Focus Tecnico / Cadenza: 164–170 spm.
+
+Settimana 6 (22 – 27 Dicembre – Scarico Natalizio)
+
+Martedì 22 Dicembre – Fartlek Elastico
+Distanza / Durata: ~7,5 km
+Passo target: 2 km a 6:15 min/km + 8x [1'30" a 5:15 min/km + 1'30" a 6:20 min/km] + 1,5 km a 6:20 min/km
+
+Settimana 7 (29 Dicembre – 3 Gennaio)
+
+Sabato 2 Gennaio – Lungo Continuo
+Distanza / Durata: 15 km
+Passo target: 15 km costanti a 6:05–6:15 min/km
+
+Settimana 11 (26 – 31 Gennaio)
+
+Martedì 26 Gennaio – Medio Variato
+Distanza / Durata: 9 km
+Passo target: 3 blocchi continui da [2 km a 5:35 min/km + 1 km a 6:05 min/km]
+
+MACROCICLO 3: Fase Specifica & Ritmo Gara (Settimane 14–16)
+(I ritmi "RG" seguenti verranno confermati su 5:35–5:40 min/km)
+
+Settimana 14 (16 – 21 Febbraio)
+
+Martedì 16 Febbraio – Ripetute Specifiche
+Distanza / Durata: 10 km
+Passo target: 1,5 km a 6:10 min/km + 2x 3000m a RG (recupero 1 km a 6:15 min/km) + 1,5 km a 6:15 min/km
+
+Settimana 19 (23 – 27 Marzo – Settimana Gara)
+
+Sabato 27 Marzo – GARA STRAMILANO HALF MARATHON
+Distanza / Durata: 21,097 km
+Passo target: Primi 3 km controllati a RG +5"/km; stabilizzarsi a RG dal km 4 al km 16; progressione negli ultimi 5 km in base alle energie residue
+`;
+
+    const parsed = parseGeminiPlanDeterministically(
+      stramilanoSnippet,
+      "2026-11-24"
+    );
+
+    expect(parsed.name).toBe("Stramilano Half Marathon");
+    expect(parsed.sessions).toHaveLength(7);
+
+    const fartlek = parsed.sessions[0]!;
+    expect(fartlek.date).toBe("2026-11-24");
+    expect(fartlek.weekNumber).toBe(2);
+    expect(fartlek.sessionType).toBe("INTERVALS");
+    expect(fartlek.targetDistanceKm).toBe(7.5);
+    expect(fartlek.blocks.some((b) => b.phase === "INTERVAL" && b.repeat === 6)).toBe(true);
+
+    const prog = parsed.sessions[1]!;
+    expect(prog.date).toBe("2026-11-28");
+    expect(prog.targetDistanceKm).toBe(10.5);
+    expect(prog.blocks).toHaveLength(2);
+    expect(prog.blocks[1]!.distanceKm).toBe(2.5);
+
+    const elastico = parsed.sessions[2]!;
+    expect(elastico.blocks.find((b) => b.phase === "INTERVAL")?.durationMin).toBe(1.5);
+
+    const janLong = parsed.sessions[3]!;
+    expect(janLong.date).toBe("2027-01-02"); // rolls Dec -> Jan into 2027
+    expect(janLong.weekNumber).toBe(7);
+    expect(janLong.sessionType).toBe("LONG_RUN");
+
+    const medioVariato = parsed.sessions[4]!;
+    expect(medioVariato.blocks.find((b) => b.phase === "INTERVAL")?.repeat).toBe(3);
+
+    const spec3k = parsed.sessions[5]!;
+    expect(spec3k.date).toBe("2027-02-16");
+    expect(spec3k.blocks.find((b) => b.phase === "INTERVAL")?.targetPaceMinKm).toBe("5:38/km");
+
+    const race = parsed.sessions[6]!;
+    expect(race.date).toBe("2027-03-27");
+    expect(race.sessionType).toBe("QUALITY_RUN");
+    expect(race.targetDistanceKm).toBe(21.1);
+    expect(race.blocks).toHaveLength(3);
+  });
 });
