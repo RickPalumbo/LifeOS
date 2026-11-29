@@ -33,39 +33,28 @@ function cleanToken(raw: string | null): string | null {
   return value.length > 0 ? value : null;
 }
 
-function extractRequestToken(request: NextRequest): string | null {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader) {
-    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-    const extracted = cleanToken(bearerMatch ? (bearerMatch[1] ?? null) : authHeader);
-    if (extracted) {
-      return extracted;
-    }
-  }
+const KNOWN_TOKEN_HEADERS = [
+  "x-webhook-token",
+  "x-api-key",
+  "x-auth-token",
+  "x-secret",
+  "token",
+  "api-key",
+  "apikey",
+  "x-token",
+  "x-key",
+  "webhook-token",
+  "health-sync-api-key",
+];
 
-  for (const headerName of [
-    "x-webhook-token",
-    "x-api-key",
-    "x-auth-token",
-    "x-secret",
-    "token",
-  ]) {
-    const candidate = cleanToken(request.headers.get(headerName));
-    if (candidate) {
-      return candidate;
-    }
-  }
-
-  const searchParams = new URL(request.url).searchParams;
-  for (const paramName of ["token", "api_key"]) {
-    const candidate = cleanToken(searchParams.get(paramName));
-    if (candidate) {
-      return candidate;
-    }
-  }
-
-  return null;
-}
+const KNOWN_TOKEN_QUERY_PARAMS = [
+  "token",
+  "api_key",
+  "apikey",
+  "key",
+  "secret",
+  "auth",
+];
 
 const IGNORED_DIAGNOSTIC_HEADERS = new Set([
   "host",
@@ -77,6 +66,88 @@ const IGNORED_DIAGNOSTIC_HEADERS = new Set([
   "user-agent",
 ]);
 
+function stripOptionalBearer(raw: string | null): string | null {
+  if (!raw) return null;
+  const bearerMatch = raw.match(/^Bearer\s+(.+)$/i);
+  return cleanToken(bearerMatch ? (bearerMatch[1] ?? null) : raw);
+}
+
+function collectQueryParamKeys(request: NextRequest): string[] {
+  const keys = new Set<string>();
+  for (const key of request.nextUrl.searchParams.keys()) {
+    keys.add(key);
+  }
+  try {
+    for (const key of new URL(request.url).searchParams.keys()) {
+      keys.add(key);
+    }
+  } catch {
+    // Ignore malformed URL fallback
+  }
+  return [...keys];
+}
+
+function extractRequestToken(
+  request: NextRequest,
+  expectedKey: string
+): string | null {
+  let firstMismatchCandidate: string | null = null;
+
+  const tryCandidate = (candidate: string | null): string | null => {
+    if (!candidate) return null;
+    if (verifyTokenMatch(candidate, expectedKey)) {
+      return candidate;
+    }
+    if (!firstMismatchCandidate) {
+      firstMismatchCandidate = candidate;
+    }
+    return null;
+  };
+
+  const authMatch = tryCandidate(
+    stripOptionalBearer(request.headers.get("authorization"))
+  );
+  if (authMatch) return authMatch;
+
+  for (const headerName of KNOWN_TOKEN_HEADERS) {
+    const headerMatch = tryCandidate(cleanToken(request.headers.get(headerName)));
+    if (headerMatch) return headerMatch;
+  }
+
+  const nextParams = request.nextUrl.searchParams;
+  let urlParams: URLSearchParams | null = null;
+  try {
+    urlParams = new URL(request.url).searchParams;
+  } catch {
+    urlParams = null;
+  }
+
+  for (const paramName of KNOWN_TOKEN_QUERY_PARAMS) {
+    const fromNext = tryCandidate(cleanToken(nextParams.get(paramName)));
+    if (fromNext) return fromNext;
+    if (urlParams) {
+      const fromUrl = tryCandidate(cleanToken(urlParams.get(paramName)));
+      if (fromUrl) return fromUrl;
+    }
+  }
+
+  for (const [headerName, headerVal] of request.headers.entries()) {
+    const lower = headerName.toLowerCase();
+    if (
+      IGNORED_DIAGNOSTIC_HEADERS.has(lower) ||
+      lower.startsWith("x-forwarded-")
+    ) {
+      continue;
+    }
+    const cleaned = stripOptionalBearer(headerVal);
+    if (cleaned && verifyTokenMatch(cleaned, expectedKey)) {
+      return cleaned;
+    }
+  }
+
+  return firstMismatchCandidate;
+}
+
 function buildSafeAuthError(
   request: NextRequest,
   providedToken: string | null,
@@ -85,15 +156,20 @@ function buildSafeAuthError(
   const receivedHeaders = [...request.headers.keys()].filter(
     (name) => !IGNORED_DIAGNOSTIC_HEADERS.has(name.toLowerCase())
   );
+  const queryKeys = collectQueryParamKeys(request);
   const headerInfo =
     receivedHeaders.length > 0
       ? ` Header ricevuti: ${receivedHeaders.join(", ")}.`
       : "";
+  const queryInfo =
+    queryKeys.length > 0
+      ? ` Query params ricevuti: ${queryKeys.join(", ")}.`
+      : "";
 
   if (providedToken) {
-    return `Token non corrispondente: ricevuti ${providedToken.length} caratteri invece di ${expectedLength}.${headerInfo}`;
+    return `Token non corrispondente: ricevuti ${providedToken.length} caratteri invece di ${expectedLength}.${headerInfo}${queryInfo}`;
   }
-  return `Nessun token trovato (attesi ${expectedLength} caratteri in Bearer, X-Webhook-Token, X-API-Key o ?token=).${headerInfo}`;
+  return `Nessun token trovato (attesi ${expectedLength} caratteri in Bearer, X-Webhook-Token, X-API-Key o ?token=).${headerInfo}${queryInfo}`;
 }
 
 function getTopLevelKeys(raw: unknown): string[] {
@@ -115,7 +191,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const providedToken = extractRequestToken(request);
+  const providedToken = extractRequestToken(request, expectedKey);
   if (!providedToken || !verifyTokenMatch(providedToken, expectedKey)) {
     const diagnosticError = buildSafeAuthError(
       request,

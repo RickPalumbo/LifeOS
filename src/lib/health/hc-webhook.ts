@@ -151,9 +151,10 @@ function parseSleepStagesMinutes(stagesRaw: unknown): {
       pickString(stage, ["stage", "stage_type", "stageType", "type", "level"]) ?? ""
     ).toUpperCase();
     const explicitMin = pickNumber(stage, ["minutes", "durationMin", "duration_minutes"]);
+    const explicitSec = pickNumber(stage, ["duration_seconds", "durationSeconds"]);
     const startStr = pickString(stage, ["start_time", "startTime", "dateTime"]);
     const endStr = pickString(stage, ["end_time", "endTime"]);
-    let mins = explicitMin ?? 0;
+    let mins = explicitMin ?? (explicitSec !== null ? explicitSec / 60 : 0);
 
     if (mins <= 0 && startStr && endStr) {
       const sMs = Date.parse(startStr);
@@ -186,6 +187,8 @@ function processSleepRecord(
   bioMap: Map<string, PartialBiometricsDay>
 ): void {
   const endStr = pickString(record, [
+    "session_end_time",
+    "sessionEndTime",
     "end_time",
     "endTime",
     "dateOfSleep",
@@ -284,10 +287,13 @@ function processHrvRecord(
 
   const rmssd =
     pickNumber(record, [
+      "rmssd_millis",
+      "rmssdMillis",
       "heart_rate_variability_millis",
       "heartRateVariabilityMillis",
       "hrv_rmssd",
       "rmssd",
+      "avg",
       "value",
     ]) ?? (isRecord(record.value) ? pickNumber(record.value, ["dailyRmssd", "rmssd"]) : null);
 
@@ -377,6 +383,56 @@ function processHydrationRecord(
   day.water_ml = Math.round((day.water_ml ?? 0) + ml);
 }
 
+function processNutritionRecord(
+  record: UnknownRecord,
+  nutritionMap: Map<string, PartialNutritionDay>
+): void {
+  const timeStr = pickString(record, [
+    "end_time",
+    "endTime",
+    "start_time",
+    "startTime",
+    "time",
+    "date",
+  ]);
+  const date = toRomeDateString(timeStr);
+  if (!date) return;
+
+  const calories = pickNumber(record, ["calories", "calories_kcal", "caloriesKcal"]);
+  const protein = pickNumber(record, ["protein_grams", "proteinGrams", "protein_g"]);
+  const carbs = pickNumber(record, ["carbs_grams", "carbsGrams", "carbs_g"]);
+  const fat = pickNumber(record, ["fat_grams", "fatGrams", "fat_g"]);
+
+  const hasPositive = [calories, protein, carbs, fat].some(
+    (val) => val !== null && val > 0
+  );
+  if (!hasPositive) return;
+
+  const day = getOrCreateNutritionDay(nutritionMap, date);
+  if (calories !== null && calories > 0) {
+    day.calories_kcal = Math.round((day.calories_kcal ?? 0) + calories);
+  }
+  if (protein !== null && protein > 0) {
+    day.protein_g = Math.round((day.protein_g ?? 0) + protein);
+  }
+  if (carbs !== null && carbs > 0) {
+    day.carbs_g = Math.round((day.carbs_g ?? 0) + carbs);
+  }
+  if (fat !== null && fat > 0) {
+    day.fat_g = Math.round((day.fat_g ?? 0) + fat);
+  }
+
+  if (timeStr) {
+    const parsedTime = new Date(timeStr);
+    if (!Number.isNaN(parsedTime.getTime())) {
+      const candidateIso = toRomeIso(parsedTime);
+      if (!day.last_meal_at || candidateIso > day.last_meal_at) {
+        day.last_meal_at = candidateIso;
+      }
+    }
+  }
+}
+
 function processExerciseRecord(
   record: UnknownRecord,
   workouts: Array<Omit<WorkoutLogRow, "id">>
@@ -396,6 +452,7 @@ function processExerciseRecord(
   const activeSec = pickNumber(record, [
     "active_duration_seconds",
     "activeDurationSeconds",
+    "duration_seconds",
     "durationSeconds",
   ]);
   const activeMs = pickNumber(record, ["activeDuration", "duration"]);
@@ -439,7 +496,14 @@ function processExerciseRecord(
   }
 
   const avgHr = Math.round(
-    pickNumber(record, ["avgHr", "avg_hr", "averageHeartRate", "average_heart_rate"]) ?? 145
+    pickNumber(record, [
+      "avg_heart_rate_bpm",
+      "avgHeartRateBpm",
+      "avgHr",
+      "avg_hr",
+      "averageHeartRate",
+      "average_heart_rate",
+    ]) ?? 145
   );
   const rpe = pickNumber(record, ["perceivedExertion", "perceived_exertion", "rpe"]) ?? 0;
   const safeDist = Number((distanceKm ?? 0).toFixed(2));
@@ -477,7 +541,13 @@ function classifyLooseArrayItem(
   workouts: Array<Omit<WorkoutLogRow, "id">>,
   distanceByDate: Map<string, number>
 ): void {
-  if ("minutesAsleep" in item || "dateOfSleep" in item || "stages" in item || "levels" in item) {
+  if (
+    "session_end_time" in item ||
+    "minutesAsleep" in item ||
+    "dateOfSleep" in item ||
+    "stages" in item ||
+    "levels" in item
+  ) {
     processSleepRecord(item, bioMap);
     return;
   }
@@ -493,7 +563,11 @@ function classifyLooseArrayItem(
     processWeightRecord(item, bioMap);
     return;
   }
-  if ("hrv_rmssd" in item || "heart_rate_variability_millis" in item) {
+  if (
+    "rmssd_millis" in item ||
+    "hrv_rmssd" in item ||
+    "heart_rate_variability_millis" in item
+  ) {
     processHrvRecord(item, bioMap);
     return;
   }
@@ -607,6 +681,8 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
           processWeightRecord(rec, bioMap);
         } else if (typedHint.includes("hydrat") || typedHint.includes("water")) {
           processHydrationRecord(rec, nutritionMap);
+        } else if (typedHint.includes("nutrition")) {
+          processNutritionRecord(rec, nutritionMap);
         } else if (typedHint.includes("exercise") || typedHint.includes("workout")) {
           processExerciseRecord(rec, workouts);
         } else if (typedHint.includes("distance")) {
@@ -643,7 +719,12 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
     for (const rec of collect(["restingheartrate", "restingheartraterecord", "rhr"])) {
       processRestingHrRecord(rec, bioMap);
     }
-    for (const rec of collect(["heartratevariabilityrmssd", "heartratevariabilityrmssdrecord", "hrv"])) {
+    for (const rec of collect([
+      "heartratevariability",
+      "heartratevariabilityrmssd",
+      "heartratevariabilityrmssdrecord",
+      "hrv",
+    ])) {
       processHrvRecord(rec, bioMap);
     }
     for (const rec of collect(["weight", "weights", "weightrecord", "bodyweight"])) {
@@ -654,6 +735,9 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
     }
     for (const rec of collect(["hydration", "hydrationrecord", "water"])) {
       processHydrationRecord(rec, nutritionMap);
+    }
+    for (const rec of collect(["nutrition", "nutritionrecord"])) {
+      processNutritionRecord(rec, nutritionMap);
     }
     for (const rec of collect(["exercise", "exercisesession", "exercisesessions", "exerciserecord", "workouts"])) {
       processExerciseRecord(rec, workouts);

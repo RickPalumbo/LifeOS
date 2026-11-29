@@ -309,7 +309,7 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(queryRes.status).toBe(200);
 
     const badRes = await hcWebhookPost(
-      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook?foo=bar", {
         method: "POST",
         headers: { "X-Webhook-Token": "wrong" },
         body: JSON.stringify({ ping: true }),
@@ -320,5 +320,116 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(attempt?.status).toBe(401);
     expect(attempt?.error).toContain("ricevuti 5 caratteri invece di 11");
     expect(attempt?.error).toContain("x-webhook-token");
+    expect(attempt?.error).toContain("Query params ricevuti: foo");
+    expect(attempt?.error).not.toContain("bar");
+
+    const customHeaderRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Custom-Header": "test-hc-key" },
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(customHeaderRes.status).toBe(200);
+
+    const keyQueryRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook?key=test-hc-key", {
+        method: "POST",
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(keyQueryRes.status).toBe(200);
+  });
+
+  it("parses official mcnaveen/health-connect-webhook flat JSON schema", () => {
+    const officialPayload = {
+      timestamp: "2026-11-29T08:00:00Z",
+      app_version: "1.9.30",
+      sleep: [
+        {
+          session_end_time: "2026-11-29T06:45:00Z",
+          duration_seconds: 26400,
+          stages: [
+            {
+              stage: "DEEP",
+              start_time: "2026-11-29T00:00:00Z",
+              end_time: "2026-11-29T01:30:00Z",
+              duration_seconds: 5400,
+            },
+            {
+              stage: "REM",
+              start_time: "2026-11-29T03:00:00Z",
+              end_time: "2026-11-29T04:45:00Z",
+              duration_seconds: 6300,
+            },
+          ],
+        },
+      ],
+      resting_heart_rate: [{ bpm: 48, time: "2026-11-29T06:40:00Z" }],
+      heart_rate_variability: [
+        {
+          time: "2026-11-29T06:30:00Z",
+          avg: 64.5,
+          min: 55,
+          max: 78,
+          rmssd_millis: 64.5,
+        },
+      ],
+      exercise: [
+        {
+          type: "RUNNING",
+          start_time: "2026-11-29T07:00:00Z",
+          end_time: "2026-11-29T07:45:00Z",
+          duration_seconds: 2700,
+          distance_meters: 9000,
+          avg_heart_rate_bpm: 154,
+        },
+      ],
+      hydration: [
+        {
+          liters: 0.75,
+          start_time: "2026-11-29T08:00:00Z",
+          end_time: "2026-11-29T08:01:00Z",
+        },
+      ],
+      nutrition: [
+        {
+          start_time: "2026-11-29T08:15:00Z",
+          end_time: "2026-11-29T08:30:00Z",
+          calories: 520,
+          protein_grams: 34,
+          carbs_grams: 58,
+          fat_grams: 14,
+        },
+      ],
+    };
+
+    const parsed = parseUniversalHealthPayload(officialPayload);
+    expect(parsed.dayBiometrics).toHaveLength(1);
+    expect(parsed.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 440,
+      sleep_deep_min: 90,
+      sleep_rem_min: 105,
+      resting_hr: 48,
+      hrv_rmssd: 64.5,
+    });
+    expect(parsed.dayNutrition).toHaveLength(1);
+    expect(parsed.dayNutrition[0]).toMatchObject({
+      date: "2026-11-29",
+      water_ml: 750,
+      calories_kcal: 520,
+      protein_g: 34,
+      carbs_g: 58,
+      fat_g: 14,
+    });
+    expect(parsed.workouts).toHaveLength(1);
+    expect(parsed.workouts[0]).toMatchObject({
+      date: "2026-11-29",
+      type: "RUNNING",
+      duration_min: 45,
+      distance_km: 9,
+      avg_hr: 154,
+    });
   });
 });
