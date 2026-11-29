@@ -172,19 +172,15 @@ function buildSafeAuthError(
   return `Nessun token trovato (attesi ${expectedLength} caratteri in Bearer, X-Webhook-Token, X-API-Key o ?token=).${headerInfo}${queryInfo}`;
 }
 
-const HEALTH_DATA_CONTAINER_KEYS = new Set([
-  "steps",
-  "sleep",
-  "exercise",
-  "heart_rate",
-  "heart_rate_variability",
-  "resting_heart_rate",
-  "weight",
-  "distance",
-  "hydration",
-  "nutrition",
-  "data",
-  "records",
+const NOTIFICATION_ALLOWED_KEYS = new Set([
+  "title",
+  "message",
+  "body",
+  "text",
+  "timestamp",
+  "app_version",
+  "status",
+  "event",
 ]);
 
 function isNotificationOnlyPayload(raw: unknown): boolean {
@@ -192,10 +188,11 @@ function isNotificationOnlyPayload(raw: unknown): boolean {
     return false;
   }
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.title !== "string" || typeof obj.message !== "string") {
-    return false;
-  }
-  return !Object.keys(obj).some((k) => HEALTH_DATA_CONTAINER_KEYS.has(k));
+  const keys = Object.keys(obj);
+  if (keys.length === 0) return false;
+  const hasNotificationKey = "title" in obj || "message" in obj;
+  if (!hasNotificationKey) return false;
+  return keys.every((k) => NOTIFICATION_ALLOWED_KEYS.has(k));
 }
 
 function getTopLevelKeys(raw: unknown): string[] {
@@ -293,24 +290,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (
     normalized.dayBiometrics.length === 0 &&
     normalized.dayNutrition.length === 0 &&
-    normalized.workouts.length === 0 &&
-    isNotificationOnlyPayload(rawBody)
-  ) {
-    return NextResponse.json(
-      {
-        ok: true,
-        notificationAck: true,
-        message: "Notifica HC Webhook ricevuta.",
-      },
-      { status: 200 }
-    );
-  }
-
-  if (
-    normalized.dayBiometrics.length === 0 &&
-    normalized.dayNutrition.length === 0 &&
     normalized.workouts.length === 0
   ) {
+    if (isNotificationOnlyPayload(rawBody)) {
+      return NextResponse.json(
+        {
+          ok: true,
+          notificationAck: true,
+          message:
+            "Notifica ricevuta e ignorata (usa la sezione Webhooks per i dati Health Connect).",
+        },
+        { status: 200 }
+      );
+    }
+
     const errMsg = `Nessun dato biometrico o allenamento riconosciuto (chiavi ricevute: ${topLevelKeys.join(", ") || "nessuna"}).`;
     recordWebhookAttempt({
       timestampIso: new Date().toISOString(),

@@ -514,13 +514,37 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     const parsed = parseUniversalHealthPayload(numericPayload);
     expect(parsed.dayBiometrics[0]).toMatchObject({
       date: "2026-11-29",
-      sleep_total_min: 480,
+      sleep_total_min: 470, // 480 min a letto minus 10 min AWAKE (stage 1)
       sleep_deep_min: 90,
       sleep_rem_min: 105,
+      sleep_efficiency: 97.9,
     });
     expect(parsed.workouts).toHaveLength(2);
     expect(parsed.workouts[0]?.type).toBe("WALKING");
     expect(parsed.workouts[1]?.type).toBe("RUNNING");
+
+    const lightPayload = {
+      sleep: [
+        {
+          session_end_time: "2026-11-29T07:00:00Z",
+          duration_seconds: 30000, // 500 min total in bed
+          stages: [
+            { stage: 4, duration_seconds: 12000 }, // LIGHT 200m
+            { stage: 5, duration_seconds: 5400 },  // DEEP 90m
+            { stage: 6, duration_seconds: 6600 },  // REM 110m
+            { stage: 1, duration_seconds: 6000 },  // AWAKE 100m
+          ],
+        },
+      ],
+    };
+    const parsedLight = parseUniversalHealthPayload(lightPayload);
+    expect(parsedLight.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 400, // 200 + 90 + 110 (esclusi 100m AWAKE)
+      sleep_deep_min: 90,
+      sleep_rem_min: 110,
+      sleep_efficiency: 80,
+    });
   });
 
   it("returns 200 OK for Custom HTTP notification payload { title, message } without overwriting lastWebhookAttempt", async () => {

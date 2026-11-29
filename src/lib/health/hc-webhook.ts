@@ -168,18 +168,22 @@ function getOrCreateNutritionDay(
 function parseSleepStagesMinutes(stagesRaw: unknown): {
   deepMin: number;
   remMin: number;
-  lightOrTotalStageMin: number;
+  awakeMin: number;
+  asleepStageMin: number;
+  hasLightOrSleeping: boolean;
 } {
   let deepMin = 0;
   let remMin = 0;
-  let lightOrTotalStageMin = 0;
+  let awakeMin = 0;
+  let asleepStageMin = 0;
+  let hasLightOrSleeping = false;
 
   for (const stage of asArray(stagesRaw)) {
     const rawStage =
       stage.stage ?? stage.stage_type ?? stage.stageType ?? stage.type ?? stage.level;
     const kind = (
       typeof rawStage === "number" && Number.isFinite(rawStage)
-        ? String(rawStage)
+        ? String(Math.trunc(rawStage))
         : typeof rawStage === "string"
           ? rawStage
           : ""
@@ -203,18 +207,37 @@ function parseSleepStagesMinutes(stagesRaw: unknown): {
     if (mins <= 0) continue;
     if (kind.includes("DEEP") || kind === "5") {
       deepMin += mins;
+      asleepStageMin += mins;
     } else if (kind.includes("REM") || kind === "6") {
       remMin += mins;
-    }
-    if (!kind.includes("AWAKE") && kind !== "1" && kind !== "3" && kind !== "7") {
-      lightOrTotalStageMin += mins;
+      asleepStageMin += mins;
+    } else if (
+      kind === "1" ||
+      kind === "3" ||
+      kind === "7" ||
+      kind.includes("AWAKE") ||
+      kind.includes("OUT_OF_BED")
+    ) {
+      awakeMin += mins;
+    } else if (
+      kind === "4" ||
+      kind === "2" ||
+      kind.includes("LIGHT") ||
+      kind.includes("SLEEP")
+    ) {
+      asleepStageMin += mins;
+      hasLightOrSleeping = true;
+    } else {
+      asleepStageMin += mins;
     }
   }
 
   return {
     deepMin: Math.round(deepMin),
     remMin: Math.round(remMin),
-    lightOrTotalStageMin: Math.round(lightOrTotalStageMin),
+    awakeMin: Math.round(awakeMin),
+    asleepStageMin: Math.round(asleepStageMin),
+    hasLightOrSleeping,
   };
 }
 
@@ -241,17 +264,17 @@ function processSleepRecord(
   const durationSec = pickNumber(record, ["durationSeconds", "duration_seconds"]);
   const durationMin = pickNumber(record, ["durationMin", "totalMinutes", "sleep_total_min"]);
 
-  let totalMin =
+  let sessionDurationMin =
     fitbitMinutesAsleep ??
     durationMin ??
     (durationSec !== null ? durationSec / 60 : null) ??
     (fitbitDurationMs !== null ? fitbitDurationMs / 60000 : null);
 
-  if (totalMin === null && startStr && endStr) {
+  if (sessionDurationMin === null && startStr && endStr) {
     const sMs = Date.parse(startStr);
     const eMs = Date.parse(endStr);
     if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs > sMs) {
-      totalMin = (eMs - sMs) / 60000;
+      sessionDurationMin = (eMs - sMs) / 60000;
     }
   }
 
@@ -271,12 +294,30 @@ function processSleepRecord(
     }
   }
 
-  const resolvedTotal = Math.round(
-    totalMin ?? (stageStats.lightOrTotalStageMin > 0 ? stageStats.lightOrTotalStageMin : 0)
-  );
+  let resolvedTotal = 0;
+  if (fitbitMinutesAsleep !== null) {
+    resolvedTotal = Math.round(fitbitMinutesAsleep);
+  } else if (stageStats.hasLightOrSleeping && stageStats.asleepStageMin > 0) {
+    resolvedTotal = stageStats.asleepStageMin;
+  } else if (
+    sessionDurationMin !== null &&
+    stageStats.awakeMin > 0 &&
+    sessionDurationMin > stageStats.awakeMin
+  ) {
+    resolvedTotal = Math.round(sessionDurationMin - stageStats.awakeMin);
+  } else {
+    resolvedTotal = Math.round(sessionDurationMin ?? stageStats.asleepStageMin);
+  }
   if (resolvedTotal <= 0) return;
 
-  const efficiency = pickNumber(record, ["efficiency", "sleep_efficiency"]) ?? 88;
+  const explicitEfficiency = pickNumber(record, ["efficiency", "sleep_efficiency"]);
+  const computedEfficiency =
+    explicitEfficiency ??
+    (sessionDurationMin !== null &&
+    sessionDurationMin > 0 &&
+    (stageStats.hasLightOrSleeping || stageStats.awakeMin > 0)
+      ? (resolvedTotal / sessionDurationMin) * 100
+      : 88);
   const day = getOrCreateBioDay(bioMap, date);
   const existingTotal = day.sleep_total_min ?? 0;
 
@@ -284,7 +325,7 @@ function processSleepRecord(
     day.sleep_total_min = resolvedTotal;
     day.sleep_deep_min = deepMin;
     day.sleep_rem_min = remMin;
-    day.sleep_efficiency = Number(Math.min(100, Math.max(0, efficiency)).toFixed(1));
+    day.sleep_efficiency = Number(Math.min(100, Math.max(0, computedEfficiency)).toFixed(1));
   }
 }
 

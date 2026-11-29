@@ -1,5 +1,5 @@
 import os from "node:os";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getLastWebhookAttempt } from "@/lib/health/webhook-diagnostics";
 import { getSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 
@@ -62,20 +62,76 @@ function detectCandidateNetworks(port: string): CandidateNetwork[] {
   return candidates.sort((a, b) => b.priority - a.priority);
 }
 
-export async function GET(): Promise<NextResponse> {
+function isLocalOrIpHost(hostHeader: string): boolean {
+  const hostOnly = hostHeader.split(":")[0]?.trim().toLowerCase() ?? "";
+  if (!hostOnly) return true;
+  if (hostOnly === "localhost" || hostOnly === "127.0.0.1") {
+    return true;
+  }
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(hostOnly);
+}
+
+function detectCloudWebhookUrl(request: NextRequest): {
+  host: string;
+  url: string;
+} | null {
+  const appUrlEnv = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const forwardedHost = request.headers.get("x-forwarded-host")?.trim();
+  const directHost = request.headers.get("host")?.trim();
+  const host = forwardedHost || directHost || "";
+  const proto =
+    request.headers.get("x-forwarded-proto")?.trim() ||
+    (process.env.VERCEL === "1" ? "https" : "http");
+
+  if (process.env.VERCEL === "1" || (host && !isLocalOrIpHost(host))) {
+    const resolvedHost =
+      host ||
+      (appUrlEnv ? appUrlEnv.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") : "");
+    if (resolvedHost) {
+      return {
+        host: resolvedHost,
+        url: `${proto}://${resolvedHost}/api/sync/hc-webhook`,
+      };
+    }
+  }
+
+  if (appUrlEnv?.startsWith("https://")) {
+    const cleanBase = appUrlEnv.replace(/\/+$/, "");
+    const cleanHost = cleanBase.replace(/^https:\/\//i, "");
+    return {
+      host: cleanHost,
+      url: `${cleanBase}/api/sync/hc-webhook`,
+    };
+  }
+
+  return null;
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
   const port = process.env.PORT || "3000";
+  const cloud = detectCloudWebhookUrl(request);
   const candidateNetworks = detectCandidateNetworks(port);
   const primary = candidateNetworks[0] ?? null;
 
   const webhookUrl =
-    primary?.url ?? `http://localhost:${port}/api/sync/hc-webhook`;
-  const lanIp = primary?.address ?? null;
-  const interfaceName = primary?.interfaceName ?? null;
-  const candidateUrls = candidateNetworks.map((c) => ({
-    interfaceName: c.interfaceName,
-    address: c.address,
-    url: c.url,
-  }));
+    cloud?.url ?? primary?.url ?? `http://localhost:${port}/api/sync/hc-webhook`;
+  const lanIp = cloud?.host ?? primary?.address ?? null;
+  const interfaceName = cloud
+    ? "Vercel Cloud (HTTPS)"
+    : primary?.interfaceName ?? null;
+  const candidateUrls = cloud
+    ? [
+        {
+          interfaceName: "Vercel Cloud (HTTPS)",
+          address: cloud.host,
+          url: cloud.url,
+        },
+      ]
+    : candidateNetworks.map((c) => ({
+        interfaceName: c.interfaceName,
+        address: c.address,
+        url: c.url,
+      }));
 
   let lastBiometricsDate: string | null = null;
   let totalBiometricsDays = 0;
