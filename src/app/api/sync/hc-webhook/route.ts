@@ -242,30 +242,33 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const topLevelKeys = getTopLevelKeys(rawBody);
   const normalized = parseUniversalHealthPayload(rawBody);
 
+  if (isWebhookTestPing(rawBody)) {
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 200,
+      summary:
+        "Test HC Webhook riuscito (payload di prova verificato, non salvato nel DB)",
+      topLevelKeys,
+      syncedDays: 0,
+      syncedWorkouts: 0,
+    });
+    return NextResponse.json(
+      {
+        ok: true,
+        ping: true,
+        parsedDays: normalized.dayBiometrics.length,
+        parsedWorkouts: normalized.workouts.length,
+        message: "Connessione HC Webhook verificata con successo!",
+      },
+      { status: 200 }
+    );
+  }
+
   if (
     normalized.dayBiometrics.length === 0 &&
     normalized.dayNutrition.length === 0 &&
     normalized.workouts.length === 0
   ) {
-    if (isWebhookTestPing(rawBody)) {
-      recordWebhookAttempt({
-        timestampIso: new Date().toISOString(),
-        status: 200,
-        summary: "Test ping HC Webhook riuscito",
-        topLevelKeys,
-        syncedDays: 0,
-        syncedWorkouts: 0,
-      });
-      return NextResponse.json(
-        {
-          ok: true,
-          ping: true,
-          message: "Connessione HC Webhook verificata con successo!",
-        },
-        { status: 200 }
-      );
-    }
-
     const errMsg = `Nessun dato biometrico o allenamento riconosciuto (chiavi ricevute: ${topLevelKeys.join(", ") || "nessuna"}).`;
     recordWebhookAttempt({
       timestampIso: new Date().toISOString(),

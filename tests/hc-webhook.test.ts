@@ -432,4 +432,48 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
       avg_hr: 154,
     });
   });
+
+  it("risponde subito 200 OK su payload Test (test: true) senza scrivere record finti su Supabase", async () => {
+    const res = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({
+          timestamp: "2026-11-29T10:06:52Z",
+          app_version: "1.9.30",
+          test: true,
+          sleep: [
+            {
+              session_end_time: "2026-11-28T07:00:00Z",
+              duration_seconds: 27000,
+              stages: [],
+            },
+          ],
+          exercise: [
+            {
+              type: "RUNNING",
+              start_time: "2026-11-28T08:00:00Z",
+              end_time: "2026-11-28T09:00:00Z",
+              duration_seconds: 3600,
+              distance_meters: 5420,
+              avg_heart_rate_bpm: 152,
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      ping: boolean;
+      parsedDays: number;
+      parsedWorkouts: number;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.ping).toBe(true);
+    expect(body.parsedDays).toBe(1);
+    expect(body.parsedWorkouts).toBe(1);
+    expect(mockGetSupabaseAdminClient).not.toHaveBeenCalled();
+  });
 });
