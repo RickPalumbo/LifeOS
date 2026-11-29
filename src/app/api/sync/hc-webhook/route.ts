@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  isWebhookTestPing,
   parseUniversalHealthPayload,
   persistNormalizedHealthImport,
 } from "@/lib/health/hc-webhook";
+import { recordWebhookAttempt } from "@/lib/health/webhook-diagnostics";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -40,6 +42,16 @@ function extractRequestToken(request: NextRequest): string | null {
   return null;
 }
 
+function getTopLevelKeys(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return [`array[${raw.length}]`];
+  }
+  if (typeof raw === "object" && raw !== null) {
+    return Object.keys(raw as Record<string, unknown>);
+  }
+  return [];
+}
+
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const expectedKey = process.env.HEALTH_SYNC_API_KEY?.trim();
   if (!expectedKey) {
@@ -51,6 +63,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const providedToken = extractRequestToken(request);
   if (!providedToken || !verifyTokenMatch(providedToken, expectedKey)) {
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 401,
+      summary: "Token webhook mancante o non valido",
+      topLevelKeys: [],
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      error: "Authorization Bearer / X-Webhook-Token non valido.",
+    });
     return NextResponse.json(
       { error: "Token webhook non valido o mancante." },
       { status: 401 }
@@ -68,29 +89,71 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     rawBody = await request.json();
   } catch {
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 400,
+      summary: "Body JSON non valido",
+      topLevelKeys: [],
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      error: "Il telefono ha inviato un payload non JSON.",
+    });
     return NextResponse.json(
       { error: "Body JSON non valido." },
       { status: 400 }
     );
   }
 
+  const topLevelKeys = getTopLevelKeys(rawBody);
   const normalized = parseUniversalHealthPayload(rawBody);
+
   if (
     normalized.dayBiometrics.length === 0 &&
     normalized.dayNutrition.length === 0 &&
     normalized.workouts.length === 0
   ) {
-    return NextResponse.json(
-      {
-        error:
-          "Nessun dato biometrico o allenamento riconosciuto nel payload HC Webhook.",
-      },
-      { status: 400 }
-    );
+    if (isWebhookTestPing(rawBody)) {
+      recordWebhookAttempt({
+        timestampIso: new Date().toISOString(),
+        status: 200,
+        summary: "Test ping HC Webhook riuscito",
+        topLevelKeys,
+        syncedDays: 0,
+        syncedWorkouts: 0,
+      });
+      return NextResponse.json(
+        {
+          ok: true,
+          ping: true,
+          message: "Connessione HC Webhook verificata con successo!",
+        },
+        { status: 200 }
+      );
+    }
+
+    const errMsg = `Nessun dato biometrico o allenamento riconosciuto (chiavi ricevute: ${topLevelKeys.join(", ") || "nessuna"}).`;
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 400,
+      summary: "Payload non riconosciuto",
+      topLevelKeys,
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      error: errMsg,
+    });
+    return NextResponse.json({ error: errMsg }, { status: 400 });
   }
 
   try {
     const result = await persistNormalizedHealthImport(normalized);
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 200,
+      summary: `Sincronizzati ${result.syncedDays} giorni e ${result.syncedWorkouts} allenamenti`,
+      topLevelKeys,
+      syncedDays: result.syncedDays,
+      syncedWorkouts: result.syncedWorkouts,
+    });
     return NextResponse.json(
       {
         ok: true,
@@ -101,6 +164,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Errore persistenza HC Webhook.";
+    recordWebhookAttempt({
+      timestampIso: new Date().toISOString(),
+      status: 500,
+      summary: "Errore salvataggio DB",
+      topLevelKeys,
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      error: message,
+    });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

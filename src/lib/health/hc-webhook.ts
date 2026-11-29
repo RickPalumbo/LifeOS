@@ -506,8 +506,31 @@ function classifyLooseArrayItem(
   }
 }
 
+function normalizeBucketKey(key: string): string {
+  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
 /**
- * Parses payloads from HC Webhook (`mcnaveen/health-connect-webhook`),
+ * Returns true if the payload looks like a connectivity/test ping from HC Webhook.
+ */
+export function isWebhookTestPing(raw: unknown): boolean {
+  if (!isRecord(raw)) return false;
+  const eventVal = pickString(raw, ["event", "type", "action", "kind", "message"])?.toLowerCase() ?? "";
+  if (
+    raw.test === true ||
+    raw.ping === true ||
+    eventVal === "test" ||
+    eventVal === "ping" ||
+    eventVal.includes("test webhook") ||
+    eventVal.includes("connection check")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Parses payloads from HC Webhook (`mcnaveen/health-connect-webhook`, Free & Pro),
  * Fitbit / Google Takeout JSON files, or LifeOS native HealthSyncPayload.
  */
 export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImport {
@@ -566,43 +589,74 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
       classifyLooseArrayItem(item, bioMap, nutritionMap, workouts, distanceByDate);
     }
   } else if (isRecord(raw)) {
-    // 3. HC Webhook envelope `{ data: { ... } }` or flat object `{ sleep: [...], exercise: [...] }`
-    const container = isRecord(raw.data) ? raw.data : raw;
+    // 3. Support `{ data: [...] }` or `{ records: [...] }` or typed `{ dataType/type, records/data: [...] }`
+    const typedHint = normalizeBucketKey(
+      pickString(raw, ["dataType", "data_type", "recordType", "record_type", "type"]) ?? ""
+    );
 
-    for (const key of ["sleep", "sleep_session", "sleepSession", "sleep_sessions"]) {
-      for (const rec of asArray(container[key])) {
-        processSleepRecord(rec, bioMap);
+    if (Array.isArray(raw.data) || Array.isArray(raw.records)) {
+      const list = Array.isArray(raw.data) ? asArray(raw.data) : asArray(raw.records);
+      for (const rec of list) {
+        if (typedHint.includes("sleep")) {
+          processSleepRecord(rec, bioMap);
+        } else if (typedHint.includes("restingheartrate")) {
+          processRestingHrRecord(rec, bioMap);
+        } else if (typedHint.includes("hrv") || typedHint.includes("variability")) {
+          processHrvRecord(rec, bioMap);
+        } else if (typedHint.includes("weight")) {
+          processWeightRecord(rec, bioMap);
+        } else if (typedHint.includes("hydrat") || typedHint.includes("water")) {
+          processHydrationRecord(rec, nutritionMap);
+        } else if (typedHint.includes("exercise") || typedHint.includes("workout")) {
+          processExerciseRecord(rec, workouts);
+        } else if (typedHint.includes("distance")) {
+          processDistanceRecord(rec, distanceByDate);
+        } else {
+          classifyLooseArrayItem(rec, bioMap, nutritionMap, workouts, distanceByDate);
+        }
       }
     }
-    for (const key of ["resting_heart_rate", "restingHeartRate"]) {
-      for (const rec of asArray(container[key])) {
-        processRestingHrRecord(rec, bioMap);
-      }
+
+    // 4. HC Webhook envelope `{ data: { ... } }` or flat object with case/underscore-insensitive keys
+    const container = isRecord(raw.data) ? raw.data : raw;
+    const normalizedBuckets = new Map<string, UnknownRecord[]>();
+    for (const [k, v] of Object.entries(container)) {
+      const items = asArray(v);
+      if (items.length === 0) continue;
+      const nk = normalizeBucketKey(k);
+      const prev = normalizedBuckets.get(nk) ?? [];
+      normalizedBuckets.set(nk, [...prev, ...items]);
     }
-    for (const key of ["heart_rate_variability_rmssd", "heartRateVariabilityRmssd", "hrv"]) {
-      for (const rec of asArray(container[key])) {
-        processHrvRecord(rec, bioMap);
+
+    const collect = (keys: string[]): UnknownRecord[] => {
+      const out: UnknownRecord[] = [];
+      for (const key of keys) {
+        const found = normalizedBuckets.get(normalizeBucketKey(key));
+        if (found) out.push(...found);
       }
+      return out;
+    };
+
+    for (const rec of collect(["sleep", "sleepsession", "sleepsessions", "sleeprecord"])) {
+      processSleepRecord(rec, bioMap);
     }
-    for (const key of ["weight", "weights", "body_weight"]) {
-      for (const rec of asArray(container[key])) {
-        processWeightRecord(rec, bioMap);
-      }
+    for (const rec of collect(["restingheartrate", "restingheartraterecord", "rhr"])) {
+      processRestingHrRecord(rec, bioMap);
     }
-    for (const key of ["distance", "distanceRecord"]) {
-      for (const rec of asArray(container[key])) {
-        processDistanceRecord(rec, distanceByDate);
-      }
+    for (const rec of collect(["heartratevariabilityrmssd", "heartratevariabilityrmssdrecord", "hrv"])) {
+      processHrvRecord(rec, bioMap);
     }
-    for (const key of ["hydration", "water"]) {
-      for (const rec of asArray(container[key])) {
-        processHydrationRecord(rec, nutritionMap);
-      }
+    for (const rec of collect(["weight", "weights", "weightrecord", "bodyweight"])) {
+      processWeightRecord(rec, bioMap);
     }
-    for (const key of ["exercise", "exercise_session", "exerciseSession", "workouts"]) {
-      for (const rec of asArray(container[key])) {
-        processExerciseRecord(rec, workouts);
-      }
+    for (const rec of collect(["distance", "distancerecord", "distances"])) {
+      processDistanceRecord(rec, distanceByDate);
+    }
+    for (const rec of collect(["hydration", "hydrationrecord", "water"])) {
+      processHydrationRecord(rec, nutritionMap);
+    }
+    for (const rec of collect(["exercise", "exercisesession", "exercisesessions", "exerciserecord", "workouts"])) {
+      processExerciseRecord(rec, workouts);
     }
   }
 

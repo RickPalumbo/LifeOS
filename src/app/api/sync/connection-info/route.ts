@@ -1,13 +1,45 @@
 import os from "node:os";
 import { NextResponse } from "next/server";
+import { getLastWebhookAttempt } from "@/lib/health/webhook-diagnostics";
 import { getSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function detectLanIpv4(): string | null {
+interface CandidateNetwork {
+  interfaceName: string;
+  address: string;
+  priority: number;
+  url: string;
+}
+
+const VIRTUAL_NAME_REGEX =
+  /virtual|vbox|vmware|vethernet|hyper-v|docker|loopback|bluetooth/i;
+
+function scoreNetworkInterface(name: string, address: string): number {
+  const lower = name.toLowerCase();
+  if (lower.includes("tailscale") || address.startsWith("100.")) {
+    return 100;
+  }
+  if (VIRTUAL_NAME_REGEX.test(lower) || address.startsWith("192.168.56.")) {
+    return 1;
+  }
+  if (
+    lower.includes("wi-fi") ||
+    lower.includes("wifi") ||
+    lower.includes("wlan") ||
+    lower.includes("wireless")
+  ) {
+    return 80;
+  }
+  return 50;
+}
+
+function detectCandidateNetworks(port: string): CandidateNetwork[] {
   const interfaces = os.networkInterfaces();
-  for (const entries of Object.values(interfaces)) {
+  const candidates: CandidateNetwork[] = [];
+
+  for (const [ifaceName, entries] of Object.entries(interfaces)) {
     if (!entries) continue;
     for (const info of entries) {
       if (
@@ -15,18 +47,35 @@ function detectLanIpv4(): string | null {
         !info.internal &&
         !info.address.startsWith("169.254.")
       ) {
-        return info.address;
+        const priority = scoreNetworkInterface(ifaceName, info.address);
+        if (priority <= 1) continue;
+        candidates.push({
+          interfaceName: ifaceName,
+          address: info.address,
+          priority,
+          url: `http://${info.address}:${port}/api/sync/hc-webhook`,
+        });
       }
     }
   }
-  return null;
+
+  return candidates.sort((a, b) => b.priority - a.priority);
 }
 
 export async function GET(): Promise<NextResponse> {
-  const lanIp = detectLanIpv4();
   const port = process.env.PORT || "3000";
-  const baseHost = lanIp ? `http://${lanIp}:${port}` : `http://localhost:${port}`;
-  const webhookUrl = `${baseHost}/api/sync/hc-webhook`;
+  const candidateNetworks = detectCandidateNetworks(port);
+  const primary = candidateNetworks[0] ?? null;
+
+  const webhookUrl =
+    primary?.url ?? `http://localhost:${port}/api/sync/hc-webhook`;
+  const lanIp = primary?.address ?? null;
+  const interfaceName = primary?.interfaceName ?? null;
+  const candidateUrls = candidateNetworks.map((c) => ({
+    interfaceName: c.interfaceName,
+    address: c.address,
+    url: c.url,
+  }));
 
   let lastBiometricsDate: string | null = null;
   let totalBiometricsDays = 0;
@@ -63,10 +112,13 @@ export async function GET(): Promise<NextResponse> {
     {
       webhookUrl,
       lanIp,
+      interfaceName,
+      candidateUrls,
       apiKeyConfigured: Boolean(process.env.HEALTH_SYNC_API_KEY?.trim()),
       lastBiometricsDate,
       totalBiometricsDays,
       totalWorkouts,
+      lastWebhookAttempt: getLastWebhookAttempt(),
     },
     { status: 200 }
   );

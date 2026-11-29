@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseUniversalHealthPayload } from "@/lib/health/hc-webhook";
+import { getLastWebhookAttempt } from "@/lib/health/webhook-diagnostics";
 
 const {
   mockGetSupabaseAdminClient,
@@ -223,5 +224,60 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(json.ok).toBe(true);
     expect(json.filesProcessed).toBe(2);
     expect(json.syncedDays).toBe(1);
+  });
+
+  it("supports PascalCase Health Connect keys, records wrapper, and webhook test pings", async () => {
+    const pascalPayload = {
+      data: {
+        SleepSession: [
+          {
+            startTime: "2026-11-28T23:30:00Z",
+            endTime: "2026-11-29T07:00:00Z",
+          },
+        ],
+        RestingHeartRate: [
+          { time: "2026-11-29T06:00:00Z", beatsPerMinute: 47 },
+        ],
+        ExerciseSession: [
+          {
+            exerciseType: "RUNNING",
+            startTime: "2026-11-29T08:00:00Z",
+            endTime: "2026-11-29T08:40:00Z",
+            distanceMeters: 7500,
+          },
+        ],
+      },
+    };
+    const parsedPascal = parseUniversalHealthPayload(pascalPayload);
+    expect(parsedPascal.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 450,
+      resting_hr: 47,
+    });
+    expect(parsedPascal.workouts[0]).toMatchObject({
+      date: "2026-11-29",
+      distance_km: 7.5,
+      duration_min: 40,
+    });
+
+    const recordsPayload = {
+      type: "SleepSession",
+      records: [{ dateOfSleep: "2026-11-27", minutesAsleep: 410, efficiency: 90 }],
+    };
+    const parsedRecords = parseUniversalHealthPayload(recordsPayload);
+    expect(parsedRecords.dayBiometrics[0]?.sleep_total_min).toBe(410);
+
+    const pingRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({ event: "test", test: true }),
+      })
+    );
+    expect(pingRes.status).toBe(200);
+    const pingBody = (await pingRes.json()) as { ok: boolean; ping: boolean };
+    expect(pingBody.ok).toBe(true);
+    expect(pingBody.ping).toBe(true);
+    expect(getLastWebhookAttempt()?.status).toBe(200);
   });
 });

@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import {
+  Activity,
+  AlertTriangle,
   CalendarCheck2,
   Check,
   CheckCircle2,
@@ -26,13 +28,32 @@ interface ConnectionsPanelProps {
   onDisconnectGoogle: () => void;
 }
 
+interface CandidateNetworkUrl {
+  interfaceName: string;
+  address: string;
+  url: string;
+}
+
+interface WebhookAttemptLog {
+  timestampIso: string;
+  status: number;
+  summary: string;
+  topLevelKeys: string[];
+  syncedDays: number;
+  syncedWorkouts: number;
+  error?: string;
+}
+
 interface ConnectionInfoResponse {
   webhookUrl: string;
   lanIp: string | null;
+  interfaceName: string | null;
+  candidateUrls?: CandidateNetworkUrl[];
   apiKeyConfigured: boolean;
   lastBiometricsDate: string | null;
   totalBiometricsDays: number;
   totalWorkouts: number;
+  lastWebhookAttempt: WebhookAttemptLog | null;
 }
 
 export function ConnectionsPanel({
@@ -46,7 +67,7 @@ export function ConnectionsPanel({
   onDisconnectGoogle,
 }: ConnectionsPanelProps) {
   const [connInfo, setConnInfo] = useState<ConnectionInfoResponse | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [isImportingFiles, setIsImportingFiles] = useState(false);
   const [isLoadingInfo, setIsLoadingInfo] = useState(true);
 
@@ -73,13 +94,14 @@ export function ConnectionsPanel({
     void loadConnectionInfo();
   }, []);
 
-  async function handleCopyWebhookUrl() {
-    if (!connInfo?.webhookUrl) return;
+  async function handleCopyUrl(url: string) {
     try {
-      await navigator.clipboard.writeText(connInfo.webhookUrl);
-      setCopiedUrl(true);
-      onNotify("success", "URL Webhook Wi-Fi copiato negli appunti.");
-      window.setTimeout(() => setCopiedUrl(false), 2000);
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      onNotify("success", "URL Webhook copiato negli appunti.");
+      window.setTimeout(() => {
+        setCopiedUrl((prev) => (prev === url ? null : prev));
+      }, 2000);
     } catch {
       onNotify("error", "Impossibile copiare l'URL negli appunti.");
     }
@@ -139,6 +161,10 @@ export function ConnectionsPanel({
     }
   }
 
+  const primaryUrl =
+    connInfo?.webhookUrl ?? "http://localhost:3000/api/sync/hc-webhook";
+  const lastAttempt = connInfo?.lastWebhookAttempt ?? null;
+
   return (
     <div className="space-y-4">
       {/* Section 1: Google Calendar & Google Tasks */}
@@ -155,7 +181,7 @@ export function ConnectionsPanel({
               Google Calendar &amp; Google Tasks
             </h2>
             <p className="mt-0.5 text-xs text-[#66666E]">
-              Collegamento diretto e pulito (senza scope bloccati) per agenda multi-calendario e attività personali.
+              Collegamento diretto e pulito per agenda multi-calendario e attività personali.
             </p>
           </div>
 
@@ -254,7 +280,7 @@ export function ConnectionsPanel({
               Android Health Connect (HC Webhook)
             </h2>
             <p className="mt-0.5 text-xs text-[#66666E]">
-              L&apos;API cloud Google Health è riservata ai partner aziendali: collegandoti da Health Connect sul tuo telefono Pixel sincronizzi sonno, RHR, HRV, peso e corse in automatico senza approvazioni Google.
+              Riceve automaticamente sonno, RHR, HRV, peso e corse direttamente da Health Connect sul tuo telefono Pixel.
             </p>
           </div>
 
@@ -289,26 +315,29 @@ export function ConnectionsPanel({
           </span>
         </div>
 
-        {/* Auto-detected Wi-Fi Webhook URL */}
-        <div className="mt-4 rounded-[22px] bg-[#F5F5F0] p-4">
+        {/* Auto-detected Wi-Fi / Tailscale Webhook URL */}
+        <div className="mt-4 space-y-3 rounded-[22px] bg-[#F5F5F0] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#55555C]">
-                URL Webhook Wi-Fi rilevato per questo PC
+                URL Webhook prioritario ({connInfo?.interfaceName ?? "Locale"})
               </p>
               <code className="mt-1 block break-all font-mono text-xs font-bold text-[#141414]">
-                {connInfo?.webhookUrl ?? "http://localhost:3000/api/sync/hc-webhook"}
+                {primaryUrl}
               </code>
             </div>
 
             <button
               type="button"
-              onClick={() => void handleCopyWebhookUrl()}
+              onClick={() => void handleCopyUrl(primaryUrl)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#2A2A2E]"
             >
-              {copiedUrl ? (
+              {copiedUrl === primaryUrl ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-[#A7F3D0]" aria-hidden="true" />
+                  <Check
+                    className="h-3.5 w-3.5 text-[#A7F3D0]"
+                    aria-hidden="true"
+                  />
                   <span>Copiato</span>
                 </>
               ) : (
@@ -320,40 +349,101 @@ export function ConnectionsPanel({
             </button>
           </div>
 
-          <div className="mt-3 space-y-1.5 border-t border-black/[0.06] pt-3 text-xs text-[#45454C]">
+          {connInfo?.candidateUrls && connInfo.candidateUrls.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-black/[0.06] pt-2.5 text-[11px]">
+              <span className="font-semibold text-[#55555C]">
+                Tutti gli URL rilevati:
+              </span>
+              {connInfo.candidateUrls.map((cand) => (
+                <button
+                  key={cand.url}
+                  type="button"
+                  onClick={() => void handleCopyUrl(cand.url)}
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono font-semibold text-[#141414] shadow-xs transition hover:bg-[#EAEAE3]"
+                >
+                  <span>
+                    {cand.interfaceName}: {cand.address}
+                  </span>
+                  {copiedUrl === cand.url && (
+                    <Check className="h-3 w-3 text-[#16A34A]" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Live Webhook Diagnostics Box */}
+          <div
+            className={`rounded-[18px] p-3.5 text-xs ${
+              lastAttempt === null
+                ? "bg-[#FDF1E6] text-[#6B3710]"
+                : lastAttempt.status === 200
+                  ? "bg-[#DCF2E2] text-[#14532D]"
+                  : "bg-[#FCE3E5] text-[#9F2432]"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-bold">
+                {lastAttempt === null ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>Diagnostica Webhook in tempo reale</span>
+              </div>
+              {lastAttempt && (
+                <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold">
+                  HTTP {lastAttempt.status}
+                </span>
+              )}
+            </div>
+
+            {lastAttempt === null ? (
+              <p className="mt-1 leading-relaxed">
+                Nessuna richiesta dal telefono è ancora arrivata su questo server. Se usi una rete Wi-Fi pubblica/universitaria, Windows blocca la porta 3000 e il router isola i dispositivi: accendi{" "}
+                <strong>Tailscale</strong> sul PC e sul telefono (oppure deploya gratis su Vercel HTTPS) e premi <strong>Aggiorna stato</strong>.
+              </p>
+            ) : (
+              <div className="mt-1 space-y-1">
+                <p className="font-semibold">{lastAttempt.summary}</p>
+                <p className="font-mono text-[10px] opacity-85">
+                  {lastAttempt.timestampIso} • Chiavi:{" "}
+                  {lastAttempt.topLevelKeys.join(", ") || "—"}
+                </p>
+                {lastAttempt.error && (
+                  <p className="font-medium">{lastAttempt.error}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5 border-t border-black/[0.06] pt-3 text-xs text-[#45454C]">
             <p className="font-bold text-[#141414]">
-              Setup in 60 secondi sul tuo telefono Android:
+              Setup in HC Webhook sul telefono:
             </p>
             <ol className="list-decimal space-y-1 pl-4">
               <li>
-                Installa l&apos;app gratuita open-source{" "}
-                <strong>HC Webhook</strong> (cerca{" "}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px]">
-                  hcwebhook.com
-                </code>{" "}
-                o{" "}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px]">
-                  mcnaveen/health-connect-webhook
-                </code>
-                ) e concedi l&apos;accesso a Fitbit / Health Connect.
+                Imposta URL POST = URL qui sopra (consigliato{" "}
+                <strong>Tailscale</strong> se sei fuori casa o su Wi-Fi pubblico).
               </li>
               <li>
-                Incolla l&apos;<strong>URL Webhook Wi-Fi</strong> qui sopra (stesso Wi-Fi di questo PC).
-              </li>
-              <li>
-                Aggiungi l&apos;header{" "}
+                Aggiungi header{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold">
                   X-Webhook-Token
                 </code>{" "}
-                usando il valore di{" "}
+                (oppure{" "}
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px]">
+                  Authorization: Bearer ...
+                </code>
+                ) con il valore di{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px]">
                   HEALTH_SYNC_API_KEY
                 </code>{" "}
-                presente in{" "}
-                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px]">
-                  C:\Dev\LIFEOS\.env.local
-                </code>{" "}
-                e attiva il sync periodico in background.
+                in <code className="font-mono">C:\Dev\LIFEOS\.env.local</code>.
+              </li>
+              <li>
+                Premi <strong>Test / Sync</strong> nell&apos;app e poi{" "}
+                <strong>Aggiorna stato</strong> qui sopra per verificare l&apos;arrivo in diretta.
               </li>
             </ol>
           </div>
@@ -375,9 +465,10 @@ export function ConnectionsPanel({
                 3 · Import Istantaneo File JSON (Takeout Fitbit / Health Connect)
               </h3>
               <p className="mt-0.5 text-xs text-[#66666E]">
-                Carica subito i tuoi file <code className="font-mono">sleep-*.json</code>,{" "}
+                Carica subito i tuoi file{" "}
+                <code className="font-mono">sleep-*.json</code>,{" "}
                 <code className="font-mono">exercise-*.json</code>,{" "}
-                <code className="font-mono">resting_heart_rate-*.json</code> o export Health Connect per popolare lo storico reale.
+                <code className="font-mono">resting_heart_rate-*.json</code> o export Health Connect.
               </p>
             </div>
           </div>
