@@ -50,9 +50,7 @@ function buildWeightCurve(history: BiometricsDailyRow[]): {
 } {
   const slice = history.slice(-10).filter((r) => r.weight_kg > 0);
   const values =
-    slice.length >= 2
-      ? slice.map((r) => r.weight_kg)
-      : [71.8, 71.9, 71.7, 71.6, 71.8, 71.5, 71.4, 71.5];
+    slice.length >= 2 ? slice.map((r) => r.weight_kg) : [0, 0];
 
   const width = 320;
   const height = 58;
@@ -100,7 +98,9 @@ export function OverviewKpiStrip({
   isAddingWater,
   onQuickAddWater,
 }: OverviewKpiStripProps) {
-  const priorBio = biometricsHistory.filter((b) => b.date < date).slice(-14);
+  const priorBio = biometricsHistory
+    .filter((b) => b.date < date && b.sleep_total_min > 0)
+    .slice(-14);
   const avgSleep14d =
     priorBio.length > 0
       ? Math.round(
@@ -109,7 +109,9 @@ export function OverviewKpiStrip({
       : null;
 
   const sleepDelta =
-    todayBiometrics && avgSleep14d !== null
+    todayBiometrics &&
+    todayBiometrics.sleep_total_min > 0 &&
+    avgSleep14d !== null
       ? todayBiometrics.sleep_total_min - avgSleep14d
       : null;
 
@@ -148,9 +150,16 @@ export function OverviewKpiStrip({
                 Sonno &amp; Peso
               </div>
               <div className="flex flex-wrap items-baseline gap-2 text-xs text-[#2E4E38]">
-                {todayBiometrics ? (
+                {todayBiometrics && todayBiometrics.sleep_total_min > 0 ? (
                   <>
                     <span>Eff. {Math.round(todayBiometrics.sleep_efficiency)}%</span>
+                    {(todayBiometrics.sleep_deep_min > 0 ||
+                      todayBiometrics.sleep_rem_min > 0) && (
+                      <span>
+                        Deep {todayBiometrics.sleep_deep_min}m · REM{" "}
+                        {todayBiometrics.sleep_rem_min}m
+                      </span>
+                    )}
                     {sleepDelta !== null && (
                       <span>
                         ({sleepDelta >= 0 ? `+${sleepDelta}` : sleepDelta} min vs 14g)
@@ -167,14 +176,16 @@ export function OverviewKpiStrip({
           <div className="flex items-baseline gap-4 font-mono tabular-nums">
             <div className="text-right">
               <span className="text-2xl font-bold tracking-tight text-[#141414] sm:text-3xl">
-                {todayBiometrics
+                {todayBiometrics && todayBiometrics.sleep_total_min > 0
                   ? formatDurationHm(todayBiometrics.sleep_total_min)
                   : "—"}
               </span>
             </div>
             <div className="border-l border-black/10 pl-4 text-right">
               <span className="text-2xl font-bold tracking-tight text-[#141414] sm:text-3xl">
-                {todayBiometrics ? todayBiometrics.weight_kg.toFixed(1) : "—"}
+                {todayBiometrics && todayBiometrics.weight_kg > 0
+                  ? todayBiometrics.weight_kg.toFixed(1)
+                  : "—"}
               </span>
               <span className="ml-1 text-xs font-semibold text-[#2E4E38]">
                 kg
@@ -249,7 +260,9 @@ export function OverviewKpiStrip({
 
           <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
             <span className="text-3xl font-bold tracking-tight text-[#141414]">
-              {todayBiometrics ? todayBiometrics.resting_hr : "—"}
+              {todayBiometrics && todayBiometrics.resting_hr > 0
+                ? todayBiometrics.resting_hr
+                : "—"}
             </span>
             <span className="text-xs font-semibold text-[#47335C]">
               bpm RHR

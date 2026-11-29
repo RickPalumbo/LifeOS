@@ -243,7 +243,8 @@ function parseSleepStagesMinutes(stagesRaw: unknown): {
 
 function processSleepRecord(
   record: UnknownRecord,
-  bioMap: Map<string, PartialBiometricsDay>
+  bioMap: Map<string, PartialBiometricsDay>,
+  sleepHasStagesByDate?: Map<string, boolean>
 ): void {
   const endStr = pickString(record, [
     "session_end_time",
@@ -320,18 +321,35 @@ function processSleepRecord(
       : 88);
   const day = getOrCreateBioDay(bioMap, date);
   const existingTotal = day.sleep_total_min ?? 0;
+  const hasRealStages =
+    deepMin > 0 || remMin > 0 || stageStats.hasLightOrSleeping;
+  const prevHadStages = sleepHasStagesByDate?.get(date) ?? false;
 
-  if (resolvedTotal >= existingTotal) {
+  const shouldReplace =
+    existingTotal <= 0 ||
+    (hasRealStages && !prevHadStages) ||
+    (hasRealStages === prevHadStages && resolvedTotal >= existingTotal);
+
+  if (shouldReplace) {
     day.sleep_total_min = resolvedTotal;
     day.sleep_deep_min = deepMin;
     day.sleep_rem_min = remMin;
-    day.sleep_efficiency = Number(Math.min(100, Math.max(0, computedEfficiency)).toFixed(1));
+    day.sleep_efficiency = Number(
+      Math.min(100, Math.max(0, computedEfficiency)).toFixed(1)
+    );
+    sleepHasStagesByDate?.set(date, hasRealStages);
   }
+}
+
+interface DailyNumericAggregate {
+  sum: number;
+  count: number;
 }
 
 function processRestingHrRecord(
   record: UnknownRecord,
-  bioMap: Map<string, PartialBiometricsDay>
+  bioMap: Map<string, PartialBiometricsDay>,
+  rhrAggByDate?: Map<string, DailyNumericAggregate>
 ): void {
   const dateStr = pickString(record, ["time", "dateTime", "date", "start_time"]);
   const date = toRomeDateString(dateStr);
@@ -350,12 +368,18 @@ function processRestingHrRecord(
   if (bpm === null || bpm < 25 || bpm > 200) return;
 
   const day = getOrCreateBioDay(bioMap, date);
+  if (rhrAggByDate) {
+    const prev = rhrAggByDate.get(date) ?? { sum: 0, count: 0 };
+    rhrAggByDate.set(date, { sum: prev.sum + bpm, count: prev.count + 1 });
+    return;
+  }
   day.resting_hr = Math.round(bpm);
 }
 
 function processHrvRecord(
   record: UnknownRecord,
-  bioMap: Map<string, PartialBiometricsDay>
+  bioMap: Map<string, PartialBiometricsDay>,
+  hrvAggByDate?: Map<string, DailyNumericAggregate>
 ): void {
   const date = toRomeDateString(
     pickString(record, ["time", "dateTime", "date", "start_time"])
@@ -376,6 +400,11 @@ function processHrvRecord(
 
   if (rmssd === null || rmssd <= 0 || rmssd > 300) return;
   const day = getOrCreateBioDay(bioMap, date);
+  if (hrvAggByDate) {
+    const prev = hrvAggByDate.get(date) ?? { sum: 0, count: 0 };
+    hrvAggByDate.set(date, { sum: prev.sum + rmssd, count: prev.count + 1 });
+    return;
+  }
   day.hrv_rmssd = Number(rmssd.toFixed(1));
 }
 
@@ -623,7 +652,10 @@ function classifyLooseArrayItem(
   bioMap: Map<string, PartialBiometricsDay>,
   nutritionMap: Map<string, PartialNutritionDay>,
   workouts: Array<Omit<WorkoutLogRow, "id">>,
-  distanceByDate: Map<string, number>
+  distanceByDate: Map<string, number>,
+  sleepHasStagesByDate?: Map<string, boolean>,
+  rhrAggByDate?: Map<string, DailyNumericAggregate>,
+  hrvAggByDate?: Map<string, DailyNumericAggregate>
 ): void {
   if (
     "session_end_time" in item ||
@@ -632,7 +664,7 @@ function classifyLooseArrayItem(
     "stages" in item ||
     "levels" in item
   ) {
-    processSleepRecord(item, bioMap);
+    processSleepRecord(item, bioMap, sleepHasStagesByDate);
     return;
   }
   if ("activityName" in item || "exercise_type" in item || "exerciseType" in item || "activeDuration" in item) {
@@ -640,7 +672,7 @@ function classifyLooseArrayItem(
     return;
   }
   if ("resting_hr" in item || "restingHeartRate" in item || ("dateTime" in item && isRecord(item.value) && "value" in item.value)) {
-    processRestingHrRecord(item, bioMap);
+    processRestingHrRecord(item, bioMap, rhrAggByDate);
     return;
   }
   if ("weight" in item || "in_kilograms" in item || "inKilograms" in item || "weight_kg" in item) {
@@ -652,7 +684,7 @@ function classifyLooseArrayItem(
     "hrv_rmssd" in item ||
     "heart_rate_variability_millis" in item
   ) {
-    processHrvRecord(item, bioMap);
+    processHrvRecord(item, bioMap, hrvAggByDate);
     return;
   }
   if ("in_milliliters" in item || "waterMl" in item) {
@@ -696,6 +728,9 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
   const nutritionMap = new Map<string, PartialNutritionDay>();
   const workouts: Array<Omit<WorkoutLogRow, "id">> = [];
   const distanceByDate = new Map<string, number>();
+  const sleepHasStagesByDate = new Map<string, boolean>();
+  const rhrAggByDate = new Map<string, DailyNumericAggregate>();
+  const hrvAggByDate = new Map<string, DailyNumericAggregate>();
 
   // 1. Native LifeOS HealthSyncPayload
   const nativeParsed = HealthSyncPayloadSchema.safeParse(raw);
@@ -744,7 +779,16 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
   // 2. Top-level array (e.g. Fitbit / Google Takeout JSON file)
   if (Array.isArray(raw)) {
     for (const item of asArray(raw)) {
-      classifyLooseArrayItem(item, bioMap, nutritionMap, workouts, distanceByDate);
+      classifyLooseArrayItem(
+        item,
+        bioMap,
+        nutritionMap,
+        workouts,
+        distanceByDate,
+        sleepHasStagesByDate,
+        rhrAggByDate,
+        hrvAggByDate
+      );
     }
   } else if (isRecord(raw)) {
     // 3. Support `{ data: [...] }` or `{ records: [...] }` or typed `{ dataType/type, records/data: [...] }`
@@ -756,11 +800,11 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
       const list = Array.isArray(raw.data) ? asArray(raw.data) : asArray(raw.records);
       for (const rec of list) {
         if (typedHint.includes("sleep")) {
-          processSleepRecord(rec, bioMap);
+          processSleepRecord(rec, bioMap, sleepHasStagesByDate);
         } else if (typedHint.includes("restingheartrate")) {
-          processRestingHrRecord(rec, bioMap);
+          processRestingHrRecord(rec, bioMap, rhrAggByDate);
         } else if (typedHint.includes("hrv") || typedHint.includes("variability")) {
-          processHrvRecord(rec, bioMap);
+          processHrvRecord(rec, bioMap, hrvAggByDate);
         } else if (typedHint.includes("weight")) {
           processWeightRecord(rec, bioMap);
         } else if (typedHint.includes("hydrat") || typedHint.includes("water")) {
@@ -772,7 +816,16 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
         } else if (typedHint.includes("distance")) {
           processDistanceRecord(rec, distanceByDate);
         } else {
-          classifyLooseArrayItem(rec, bioMap, nutritionMap, workouts, distanceByDate);
+          classifyLooseArrayItem(
+            rec,
+            bioMap,
+            nutritionMap,
+            workouts,
+            distanceByDate,
+            sleepHasStagesByDate,
+            rhrAggByDate,
+            hrvAggByDate
+          );
         }
       }
     }
@@ -798,10 +851,10 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
     };
 
     for (const rec of collect(["sleep", "sleepsession", "sleepsessions", "sleeprecord"])) {
-      processSleepRecord(rec, bioMap);
+      processSleepRecord(rec, bioMap, sleepHasStagesByDate);
     }
     for (const rec of collect(["restingheartrate", "restingheartraterecord", "rhr"])) {
-      processRestingHrRecord(rec, bioMap);
+      processRestingHrRecord(rec, bioMap, rhrAggByDate);
     }
     for (const rec of collect([
       "heartratevariability",
@@ -809,7 +862,7 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
       "heartratevariabilityrmssdrecord",
       "hrv",
     ])) {
-      processHrvRecord(rec, bioMap);
+      processHrvRecord(rec, bioMap, hrvAggByDate);
     }
     for (const rec of collect(["weight", "weights", "weightrecord", "bodyweight"])) {
       processWeightRecord(rec, bioMap);
@@ -826,6 +879,15 @@ export function parseUniversalHealthPayload(raw: unknown): NormalizedHealthImpor
     for (const rec of collect(["exercise", "exercisesession", "exercisesessions", "exerciserecord", "workouts"])) {
       processExerciseRecord(rec, workouts);
     }
+  }
+
+  for (const [d, agg] of rhrAggByDate.entries()) {
+    const day = getOrCreateBioDay(bioMap, d);
+    day.resting_hr = Math.round(agg.sum / agg.count);
+  }
+  for (const [d, agg] of hrvAggByDate.entries()) {
+    const day = getOrCreateBioDay(bioMap, d);
+    day.hrv_rmssd = Number((agg.sum / agg.count).toFixed(1));
   }
 
   // Pair daily distance records when a running workout has 0 distance
@@ -884,11 +946,36 @@ export async function persistNormalizedHealthImport(
   const workoutDates = Array.from(new Set(imported.workouts.map((w) => w.date)));
 
   if (imported.workouts.length > 0 && workoutDates.length > 0) {
-    await supabase
+    const existingWorkoutsRes = await supabase
       .from("workouts_log")
-      .delete()
+      .select("id, date, type, performed_at")
       .eq("source", "health_connect")
       .in("date", workoutDates);
+
+    const incomingKeys = new Set(
+      imported.workouts.map(
+        (w) => `${w.date}|${w.type}|${w.performed_at.slice(0, 16)}`
+      )
+    );
+    const conflictingIds = (
+      (existingWorkoutsRes.data ?? []) as Array<{
+        id: string;
+        date: string;
+        type: string;
+        performed_at: string;
+      }>
+    )
+      .filter((row) =>
+        incomingKeys.has(
+          `${row.date}|${row.type}|${String(row.performed_at ?? "").slice(0, 16)}`
+        )
+      )
+      .map((row) => row.id)
+      .filter(Boolean);
+
+    if (conflictingIds.length > 0) {
+      await supabase.from("workouts_log").delete().in("id", conflictingIds);
+    }
 
     const { error: wInsertErr } = await supabase
       .from("workouts_log")
@@ -901,13 +988,29 @@ export async function persistNormalizedHealthImport(
 
   let syncedDays = 0;
   if (allDates.length > 0) {
-    const [existingBioRes, allWorkoutsForDatesRes] = await Promise.all([
-      supabase.from("biometrics_daily").select("*").in("date", allDates),
-      supabase
-        .from("workouts_log")
-        .select("date, distance_km, training_load_au")
-        .in("date", allDates),
-    ]);
+    const [existingBioRes, allWorkoutsForDatesRes, latestWeightRes] =
+      await Promise.all([
+        supabase.from("biometrics_daily").select("*").in("date", allDates),
+        supabase
+          .from("workouts_log")
+          .select("date, distance_km, training_load_au")
+          .in("date", allDates),
+        supabase
+          .from("biometrics_daily")
+          .select("weight_kg")
+          .gt("weight_kg", 0)
+          .order("date", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+    const latestRealWeightRow = latestWeightRes.data as {
+      weight_kg: number;
+    } | null;
+    const latestRealWeightKg =
+      latestRealWeightRow && Number(latestRealWeightRow.weight_kg) > 0
+        ? Number(latestRealWeightRow.weight_kg)
+        : null;
 
     const existingBioMap = new Map<string, BiometricsDailyRow>();
     for (const row of (existingBioRes.data ?? []) as BiometricsDailyRow[]) {
@@ -937,28 +1040,32 @@ export async function persistNormalizedHealthImport(
         const prev = existingBioMap.get(date);
         const patch = patchMap.get(date);
         const wTotals = workoutTotalsByDate.get(date);
+        const prevTotalSleep = Number(prev?.sleep_total_min ?? 0);
+        const prevRhr = Number(prev?.resting_hr ?? 0);
+        const prevWeight = Number(prev?.weight_kg ?? 0);
 
         return {
           date,
-          sleep_total_min:
-            patch?.sleep_total_min ?? Number(prev?.sleep_total_min ?? 0),
+          sleep_total_min: patch?.sleep_total_min ?? prevTotalSleep,
           sleep_deep_min:
             patch?.sleep_deep_min ?? Number(prev?.sleep_deep_min ?? 0),
           sleep_rem_min: patch?.sleep_rem_min ?? Number(prev?.sleep_rem_min ?? 0),
           sleep_efficiency:
-            patch?.sleep_efficiency ?? Number(prev?.sleep_efficiency ?? 88),
-          resting_hr: patch?.resting_hr ?? Number(prev?.resting_hr ?? 52),
+            patch?.sleep_efficiency ??
+            (prevTotalSleep > 0 ? Number(prev?.sleep_efficiency ?? 0) : 0),
+          resting_hr: patch?.resting_hr ?? (prevRhr > 0 ? prevRhr : 0),
           hrv_rmssd:
             patch?.hrv_rmssd !== undefined
               ? patch.hrv_rmssd
               : prev?.hrv_rmssd ?? null,
-          weight_kg: patch?.weight_kg ?? Number(prev?.weight_kg ?? 71.5),
+          weight_kg:
+            patch?.weight_kg ??
+            (prevWeight > 0 ? prevWeight : latestRealWeightKg ?? 0),
           training_load_au:
             wTotals?.load ?? Number(prev?.training_load_au ?? 0),
           distance_km:
             wTotals?.dist ??
-            patch?.distance_km ??
-            Number(prev?.distance_km ?? 0),
+            Math.max(Number(prev?.distance_km ?? 0), patch?.distance_km ?? 0),
           updated_at: nowIso,
         };
       }

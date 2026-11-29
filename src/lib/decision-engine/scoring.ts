@@ -35,20 +35,29 @@ export function calculateReadinessScore(params: {
     .slice(0, 14);
   const baselineRows = priorRows.length > 0 ? priorRows : [today];
 
+  const sleepBaselineRows = baselineRows.filter((row) => row.sleep_total_min > 0);
   const muSleep =
-    baselineRows.reduce((sum, row) => sum + row.sleep_total_min, 0) /
-    baselineRows.length;
+    sleepBaselineRows.length > 0
+      ? sleepBaselineRows.reduce((sum, row) => sum + row.sleep_total_min, 0) /
+        sleepBaselineRows.length
+      : today.sleep_total_min;
+
+  const rhrBaselineRows = baselineRows.filter((row) => row.resting_hr > 0);
   const muRhr =
-    baselineRows.reduce((sum, row) => sum + row.resting_hr, 0) /
-    baselineRows.length;
+    rhrBaselineRows.length > 0
+      ? rhrBaselineRows.reduce((sum, row) => sum + row.resting_hr, 0) /
+        rhrBaselineRows.length
+      : today.resting_hr;
 
   const rawSleepComponent =
     muSleep > 0 ? clamp((today.sleep_total_min / muSleep) * 45, 0, 50) : 0;
 
   const rawRhrComponent =
-    today.resting_hr <= muRhr
-      ? 45 + Math.min(5, (muRhr - today.resting_hr) * 2.5)
-      : Math.max(0, 45 - (today.resting_hr - muRhr) * 6);
+    today.resting_hr <= 0 || muRhr <= 0
+      ? 35
+      : today.resting_hr <= muRhr
+        ? 45 + Math.min(5, (muRhr - today.resting_hr) * 2.5)
+        : Math.max(0, 45 - (today.resting_hr - muRhr) * 6);
 
   const yesterdayDistanceKm = yesterday?.distance_km ?? 0;
   const yesterdayTrainingLoadAu = yesterday?.training_load_au ?? 0;

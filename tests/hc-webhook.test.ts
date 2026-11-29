@@ -145,14 +145,29 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
       from: (table: string) => {
         if (table === "workouts_log") {
           return {
-            delete: () => ({ eq: () => ({ in: vi.fn().mockResolvedValue({ error: null }) }) }),
+            delete: () => ({
+              in: vi.fn().mockResolvedValue({ error: null }),
+              eq: () => ({ in: vi.fn().mockResolvedValue({ error: null }) }),
+            }),
             insert: insertWorkouts,
-            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            select: () => ({
+              eq: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
           };
         }
         if (table === "biometrics_daily") {
           return {
-            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            select: () => ({
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+              gt: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
             upsert: upsertBio,
           };
         }
@@ -184,12 +199,24 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
       from: (table: string) => {
         if (table === "workouts_log") {
           return {
-            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            select: () => ({
+              eq: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
           };
         }
         if (table === "biometrics_daily") {
           return {
-            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            select: () => ({
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+              gt: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
             upsert: upsertBio,
           };
         }
@@ -571,5 +598,91 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(body.ok).toBe(true);
     expect(body.notificationAck).toBe(true);
     expect(getLastWebhookAttempt()).toEqual(beforeAttempt);
+  });
+
+  it("averages multiple HRV samples, prefers sleep sessions with stages over stage-less Bedtime sessions, and avoids hardcoded 71.5/52 defaults", async () => {
+    const parsed = parseUniversalHealthPayload({
+      sleep: [
+        {
+          session_end_time: "2026-11-29T07:00:00Z",
+          duration_seconds: 28800, // 480 min LIGHT+DEEP+REM+AWAKE
+          stages: [
+            { stage: 4, duration_seconds: 12000 }, // 200m
+            { stage: 5, duration_seconds: 5400 },  // 90m
+            { stage: 6, duration_seconds: 6600 },  // 110m
+            { stage: 1, duration_seconds: 4800 },  // 80m awake -> total asleep = 400m
+          ],
+        },
+        {
+          session_end_time: "2026-11-29T08:23:00Z",
+          duration_seconds: 30180, // 503 min stage-less phone bedtime session
+          stages: [],
+        },
+      ],
+      heart_rate_variability: [
+        { time: "2026-11-29T02:00:00Z", rmssd_millis: 60 },
+        { time: "2026-11-29T04:00:00Z", rmssd_millis: 80 },
+        { time: "2026-11-29T06:00:00Z", rmssd_millis: 100 },
+      ],
+    });
+
+    expect(parsed.dayBiometrics).toHaveLength(1);
+    expect(parsed.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 400,
+      sleep_deep_min: 90,
+      sleep_rem_min: 110,
+      hrv_rmssd: 80,
+    });
+
+    const upsertBio = vi.fn().mockResolvedValue({ error: null });
+    mockGetSupabaseAdminClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === "workouts_log") {
+          return {
+            select: () => ({
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          };
+        }
+        if (table === "biometrics_daily") {
+          return {
+            select: () => ({
+              in: vi.fn().mockResolvedValue({ data: [], error: null }),
+              gt: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                  }),
+                }),
+              }),
+            }),
+            upsert: upsertBio,
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    });
+
+    const res = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({
+          heart_rate_variability: [
+            { time: "2026-11-29T05:00:00Z", rmssd_millis: 72.5 },
+          ],
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    const savedRows = upsertBio.mock.calls[0]?.[0] as Array<{
+      resting_hr: number;
+      weight_kg: number;
+      sleep_efficiency: number;
+    }>;
+    expect(savedRows[0]?.resting_hr).toBe(0);
+    expect(savedRows[0]?.weight_kg).toBe(0);
+    expect(savedRows[0]?.sleep_efficiency).toBe(0);
   });
 });

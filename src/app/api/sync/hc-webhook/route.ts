@@ -205,6 +205,62 @@ function getTopLevelKeys(raw: unknown): string[] {
   return [];
 }
 
+function logWebhookSummary(
+  status: number,
+  rawBody: unknown,
+  topLevelKeys: string[],
+  result?: { syncedDays: number; syncedWorkouts: number; note?: string }
+): void {
+  const counts: Record<string, number> = {};
+  let sleepWithStages = 0;
+  const stageSampleTypes = new Set<string>();
+
+  if (typeof rawBody === "object" && rawBody !== null && !Array.isArray(rawBody)) {
+    const root = rawBody as Record<string, unknown>;
+    const container =
+      typeof root.data === "object" && root.data !== null && !Array.isArray(root.data)
+        ? (root.data as Record<string, unknown>)
+        : root;
+
+    for (const [k, v] of Object.entries(container)) {
+      if (!Array.isArray(v)) continue;
+      counts[k] = v.length;
+      if (k.toLowerCase().includes("sleep")) {
+        for (const item of v) {
+          if (typeof item === "object" && item !== null && Array.isArray((item as { stages?: unknown }).stages)) {
+            const stages = (item as { stages: unknown[] }).stages;
+            if (stages.length > 0) sleepWithStages += 1;
+            for (const st of stages.slice(0, 12)) {
+              if (typeof st === "object" && st !== null) {
+                const sVal = (st as Record<string, unknown>).stage ?? (st as Record<string, unknown>).stage_type;
+                if (typeof sVal === "string" || typeof sVal === "number") {
+                  stageSampleTypes.add(String(sVal));
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } else if (Array.isArray(rawBody)) {
+    counts.arrayItems = rawBody.length;
+  }
+
+  console.info(
+    "[hc-webhook]",
+    JSON.stringify({
+      status,
+      topLevelKeys: topLevelKeys.slice(0, 20),
+      counts,
+      sleepWithStages,
+      stageSampleTypes: [...stageSampleTypes].slice(0, 10),
+      syncedDays: result?.syncedDays ?? 0,
+      syncedWorkouts: result?.syncedWorkouts ?? 0,
+      note: result?.note,
+    })
+  );
+}
+
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const expectedKey = process.env.HEALTH_SYNC_API_KEY?.trim();
   if (!expectedKey) {
@@ -229,6 +285,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       syncedDays: 0,
       syncedWorkouts: 0,
       error: diagnosticError,
+    });
+    logWebhookSummary(401, null, [], {
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      note: "auth_failed",
     });
     return NextResponse.json(
       { error: "Token webhook non valido o mancante." },
@@ -275,6 +336,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       syncedDays: 0,
       syncedWorkouts: 0,
     });
+    logWebhookSummary(200, rawBody, topLevelKeys, {
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      note: "test_ping",
+    });
     return NextResponse.json(
       {
         ok: true,
@@ -293,6 +359,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     normalized.workouts.length === 0
   ) {
     if (isNotificationOnlyPayload(rawBody)) {
+      logWebhookSummary(200, rawBody, topLevelKeys, {
+        syncedDays: 0,
+        syncedWorkouts: 0,
+        note: "notification_ack",
+      });
       return NextResponse.json(
         {
           ok: true,
@@ -314,6 +385,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       syncedWorkouts: 0,
       error: errMsg,
     });
+    logWebhookSummary(400, rawBody, topLevelKeys, {
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      note: "unrecognized",
+    });
     return NextResponse.json({ error: errMsg }, { status: 400 });
   }
 
@@ -324,6 +400,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       status: 200,
       summary: `Sincronizzati ${result.syncedDays} giorni e ${result.syncedWorkouts} allenamenti`,
       topLevelKeys,
+      syncedDays: result.syncedDays,
+      syncedWorkouts: result.syncedWorkouts,
+    });
+    logWebhookSummary(200, rawBody, topLevelKeys, {
       syncedDays: result.syncedDays,
       syncedWorkouts: result.syncedWorkouts,
     });
@@ -345,6 +425,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       syncedDays: 0,
       syncedWorkouts: 0,
       error: message,
+    });
+    logWebhookSummary(500, rawBody, topLevelKeys, {
+      syncedDays: 0,
+      syncedWorkouts: 0,
+      note: "db_error",
     });
     return NextResponse.json({ error: message }, { status: 500 });
   }
