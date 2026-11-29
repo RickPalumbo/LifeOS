@@ -1,0 +1,227 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseUniversalHealthPayload } from "@/lib/health/hc-webhook";
+
+const {
+  mockGetSupabaseAdminClient,
+  mockIsSupabaseConfigured,
+  mockSyncAndMatchActiveTrainingPlan,
+} = vi.hoisted(() => ({
+  mockGetSupabaseAdminClient: vi.fn(),
+  mockIsSupabaseConfigured: vi.fn(() => true),
+  mockSyncAndMatchActiveTrainingPlan: vi.fn().mockResolvedValue({ matchedCount: 1 }),
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  getSupabaseAdminClient: mockGetSupabaseAdminClient,
+  isSupabaseConfigured: mockIsSupabaseConfigured,
+}));
+
+vi.mock("@/lib/training-plan/matcher", () => ({
+  syncAndMatchActiveTrainingPlan: mockSyncAndMatchActiveTrainingPlan,
+}));
+
+import { POST as hcWebhookPost } from "@/app/api/sync/hc-webhook/route";
+import { POST as importFilesPost } from "@/app/api/sync/import-files/route";
+
+describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.HEALTH_SYNC_API_KEY = "test-hc-key";
+    mockIsSupabaseConfigured.mockReturnValue(true);
+  });
+
+  it("parses HC Webhook payload with sleep stages, RHR, HRV, weight, exercise, and hydration", () => {
+    const payload = {
+      timestamp: "2026-11-29T08:00:00Z",
+      platform: "android",
+      data: {
+        sleep: [
+          {
+            start_time: "2026-11-28T23:00:00Z",
+            end_time: "2026-11-29T06:30:00Z",
+            stages: [
+              { stage: "DEEP", start_time: "2026-11-29T00:00:00Z", end_time: "2026-11-29T01:30:00Z" },
+              { stage: "REM", start_time: "2026-11-29T03:00:00Z", end_time: "2026-11-29T04:40:00Z" },
+            ],
+          },
+        ],
+        resting_heart_rate: [{ time: "2026-11-29T06:00:00Z", beats_per_minute: 49 }],
+        heart_rate_variability_rmssd: [
+          { time: "2026-11-29T06:05:00Z", heart_rate_variability_millis: 62.4 },
+        ],
+        weight: [{ time: "2026-11-29T07:00:00Z", in_kilograms: 70.8 }],
+        hydration: [{ start_time: "2026-11-29T07:30:00Z", in_milliliters: 500 }],
+        exercise: [
+          {
+            exercise_type: "RUNNING",
+            start_time: "2026-11-29T07:45:00Z",
+            end_time: "2026-11-29T08:30:00Z",
+            distance_meters: 8500,
+            average_heart_rate: 152,
+          },
+        ],
+      },
+    };
+
+    const parsed = parseUniversalHealthPayload(payload);
+    expect(parsed.dayBiometrics).toHaveLength(1);
+    expect(parsed.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 450,
+      sleep_deep_min: 90,
+      sleep_rem_min: 100,
+      resting_hr: 49,
+      hrv_rmssd: 62.4,
+      weight_kg: 70.8,
+    });
+    expect(parsed.dayNutrition[0]).toMatchObject({
+      date: "2026-11-29",
+      water_ml: 500,
+    });
+    expect(parsed.workouts).toHaveLength(1);
+    expect(parsed.workouts[0]).toMatchObject({
+      date: "2026-11-29",
+      type: "RUNNING",
+      distance_km: 8.5,
+      duration_min: 45,
+      avg_hr: 152,
+    });
+  });
+
+  it("parses Google Takeout / Fitbit sleep & exercise arrays", () => {
+    const sleepJson = [
+      {
+        dateOfSleep: "2026-11-28",
+        minutesAsleep: 425,
+        efficiency: 92,
+        levels: { summary: { deep: { minutes: 88 }, rem: { minutes: 94 } } },
+      },
+    ];
+    const exerciseJson = [
+      {
+        activityName: "Run",
+        startTime: "2026-11-28T07:00:00Z",
+        activeDuration: 3600000,
+        distance: 10.2,
+        distanceUnit: "Kilometer",
+        averageHeartRate: 156,
+      },
+    ];
+
+    const sleepParsed = parseUniversalHealthPayload(sleepJson);
+    expect(sleepParsed.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-28",
+      sleep_total_min: 425,
+      sleep_deep_min: 88,
+      sleep_rem_min: 94,
+      sleep_efficiency: 92,
+    });
+
+    const exParsed = parseUniversalHealthPayload(exerciseJson);
+    expect(exParsed.workouts[0]).toMatchObject({
+      date: "2026-11-28",
+      type: "RUNNING",
+      duration_min: 60,
+      distance_km: 10.2,
+      avg_hr: 156,
+    });
+  });
+
+  it("authenticates POST /api/sync/hc-webhook via X-Webhook-Token or Bearer and persists records", async () => {
+    const unauthorizedRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        body: JSON.stringify({ data: {} }),
+      })
+    );
+    expect(unauthorizedRes.status).toBe(401);
+
+    const upsertBio = vi.fn().mockResolvedValue({ error: null });
+    const insertWorkouts = vi.fn().mockResolvedValue({ error: null });
+
+    mockGetSupabaseAdminClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === "workouts_log") {
+          return {
+            delete: () => ({ eq: () => ({ in: vi.fn().mockResolvedValue({ error: null }) }) }),
+            insert: insertWorkouts,
+            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+          };
+        }
+        if (table === "biometrics_daily") {
+          return {
+            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            upsert: upsertBio,
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    });
+
+    const okRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({
+          data: {
+            resting_heart_rate: [{ time: "2026-11-29T07:00:00Z", beats_per_minute: 50 }],
+          },
+        }),
+      })
+    );
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as { ok: boolean; syncedDays: number };
+    expect(body.ok).toBe(true);
+    expect(body.syncedDays).toBe(1);
+    expect(upsertBio).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST /api/sync/import-files merges and saves multiple JSON exports", async () => {
+    const upsertBio = vi.fn().mockResolvedValue({ error: null });
+    mockGetSupabaseAdminClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === "workouts_log") {
+          return {
+            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+          };
+        }
+        if (table === "biometrics_daily") {
+          return {
+            select: () => ({ in: vi.fn().mockResolvedValue({ data: [], error: null }) }),
+            upsert: upsertBio,
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    });
+
+    const req = new Request("http://localhost:3000/api/sync/import-files", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        files: [
+          {
+            name: "sleep-2026.json",
+            content: [{ dateOfSleep: "2026-11-28", minutesAsleep: 440, efficiency: 91 }],
+          },
+          {
+            name: "rhr-2026.json",
+            content: [{ dateTime: "11/28/26 00:00:00", value: { value: 48 } }],
+          },
+        ],
+      }),
+    });
+
+    const res = await importFilesPost(req);
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      filesProcessed: number;
+      syncedDays: number;
+    };
+    expect(json.ok).toBe(true);
+    expect(json.filesProcessed).toBe(2);
+    expect(json.syncedDays).toBe(1);
+  });
+});

@@ -52,9 +52,6 @@ interface ToastBanner {
   message: string;
 }
 
-const HEALTH_AUTOSYNC_KEY = "lifeos_last_health_autosync_ms";
-const HEALTH_AUTOSYNC_INTERVAL_MS = 15 * 60 * 1000;
-
 const VIEW_TABS: ReadonlyArray<{ id: HubViewTab; label: string }> = [
   { id: "all", label: "Tutto" },
   { id: "plan", label: "Piano & Agenda" },
@@ -137,7 +134,6 @@ export function DashboardClient() {
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [isDisconnecting, setIsDisconnecting] = useState<boolean>(false);
   const [isAddingWater, setIsAddingWater] = useState<boolean>(false);
-  const [isSyncingHealth, setIsSyncingHealth] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [banner, setBanner] = useState<ToastBanner | null>(null);
 
@@ -189,59 +185,14 @@ export function DashboardClient() {
     await fetchTodayData(selectedDate);
   }, [fetchTodayData, selectedDate]);
 
-  const handleSyncGoogleHealth = useCallback(
-    async (days = 90) => {
-      setIsSyncingHealth(true);
-      setBanner(null);
-      try {
-        const response = await fetch("/api/sync/google-health", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ days }),
-        });
-        const body = (await response.json()) as {
-          error?: string;
-          syncedDays?: number;
-          syncedWorkouts?: number;
-          warnings?: string[];
-        };
-        if (!response.ok) {
-          throw new Error(
-            body.error || "Sincronizzazione Google Health fallita"
-          );
-        }
-        const warnSuffix =
-          body.warnings && body.warnings.length > 0
-            ? ` (${body.warnings[0]})`
-            : "";
-        setBanner({
-          type: body.warnings && body.warnings.length > 0 ? "info" : "success",
-          message: `Google Health (${days}g): ${body.syncedDays ?? 0} giorni, ${body.syncedWorkouts ?? 0} allenamenti sincronizzati.${warnSuffix}`,
-        });
-        await loadToday();
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Errore durante la sincronizzazione Google Health.";
-        setBanner({ type: "error", message });
-      } finally {
-        setIsSyncingHealth(false);
-      }
-    },
-    [loadToday]
-  );
-
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const calendarStatus = params.get("calendar");
-    let justConnected = false;
 
     if (calendarStatus === "connected") {
-      justConnected = true;
       setBanner({
         type: "success",
-        message: "Account Google connesso con successo.",
+        message: "Account Google (Calendar + Tasks) connesso con successo.",
       });
       window.history.replaceState({}, "", window.location.pathname);
     } else if (calendarStatus === "error") {
@@ -255,95 +206,8 @@ export function DashboardClient() {
       window.history.replaceState({}, "", window.location.pathname);
     }
 
-    void (async () => {
-      const loaded = await fetchTodayData(selectedDate);
-      if (justConnected && loaded?.googleHealthConnected) {
-        await handleSyncGoogleHealth(90);
-        return;
-      }
-
-      if (!justConnected && loaded?.googleHealthConnected) {
-        try {
-          const lastSyncRaw = window.sessionStorage.getItem(HEALTH_AUTOSYNC_KEY);
-          const lastSyncMs = lastSyncRaw ? Number(lastSyncRaw) : 0;
-          if (
-            !Number.isFinite(lastSyncMs) ||
-            Date.now() - lastSyncMs >= HEALTH_AUTOSYNC_INTERVAL_MS
-          ) {
-            window.sessionStorage.setItem(
-              HEALTH_AUTOSYNC_KEY,
-              String(Date.now())
-            );
-            const syncRes = await fetch("/api/sync/google-health", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ days: 14 }),
-            });
-            if (syncRes.ok) {
-              const syncBody = (await syncRes.json()) as {
-                syncedDays?: number;
-                syncedWorkouts?: number;
-              };
-              if (
-                (syncBody.syncedDays ?? 0) > 0 ||
-                (syncBody.syncedWorkouts ?? 0) > 0
-              ) {
-                await fetchTodayData(selectedDate);
-              }
-            }
-          }
-        } catch {
-          // Silent background auto-sync failure
-        }
-      }
-    })();
-  }, [fetchTodayData, handleSyncGoogleHealth, selectedDate]);
-
-  const isGoogleHealthConnected = data?.googleHealthConnected ?? false;
-
-  useEffect(() => {
-    if (!isGoogleHealthConnected) {
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== "visible") {
-        return;
-      }
-
-      void (async () => {
-        try {
-          window.sessionStorage.setItem(
-            HEALTH_AUTOSYNC_KEY,
-            String(Date.now())
-          );
-          const syncRes = await fetch("/api/sync/google-health", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ days: 7 }),
-          });
-          if (syncRes.ok) {
-            const syncBody = (await syncRes.json()) as {
-              syncedDays?: number;
-              syncedWorkouts?: number;
-            };
-            if (
-              (syncBody.syncedDays ?? 0) > 0 ||
-              (syncBody.syncedWorkouts ?? 0) > 0
-            ) {
-              await fetchTodayData(selectedDate);
-            }
-          }
-        } catch {
-          // Silent background periodic sync failure
-        }
-      })();
-    }, HEALTH_AUTOSYNC_INTERVAL_MS);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [fetchTodayData, isGoogleHealthConnected, selectedDate]);
+    void fetchTodayData(selectedDate);
+  }, [fetchTodayData, selectedDate]);
 
   const handleGeneratePlan = useCallback(async () => {
     setIsGenerating(true);
@@ -511,14 +375,9 @@ export function DashboardClient() {
         );
         throw new Error(message);
       }
-      try {
-        window.sessionStorage.removeItem(HEALTH_AUTOSYNC_KEY);
-      } catch {
-        // Ignore storage restrictions
-      }
       setBanner({
         type: "info",
-        message: "Account Google (Calendar, Tasks e Health) scollegato.",
+        message: "Account Google scollegato.",
       });
       await loadToday();
     } catch (error) {
@@ -543,9 +402,11 @@ export function DashboardClient() {
   const connectedServicesCount = data
     ? Number(data.calendarConnected) +
       Number(data.googleTasksConnected) +
-      Number(data.googleHealthConnected)
+      Number(data.hasBiometrics)
     : 0;
-  const anyGoogleConnected = connectedServicesCount > 0;
+  const anyGoogleConnected = Boolean(
+    data?.calendarConnected || data?.googleTasksConnected
+  );
 
   const handleChangeDate = (nextDate: string) => {
     setIsLoading(true);
@@ -812,11 +673,10 @@ export function DashboardClient() {
               calendarConnected={data.calendarConnected}
               googleTasksConnected={data.googleTasksConnected}
               googleTasksErrorHint={data.googleTasksErrorHint}
-              googleHealthConnected={data.googleHealthConnected}
               hasBiometrics={data.hasBiometrics}
-              isSyncingHealth={isSyncingHealth}
               isDisconnecting={isDisconnecting}
-              onSyncHealth={(days) => void handleSyncGoogleHealth(days)}
+              onRefresh={loadToday}
+              onNotify={notify}
               onDisconnectGoogle={() => void handleDisconnectGoogle()}
             />
           </div>
@@ -1071,11 +931,10 @@ export function DashboardClient() {
                   calendarConnected={data.calendarConnected}
                   googleTasksConnected={data.googleTasksConnected}
                   googleTasksErrorHint={data.googleTasksErrorHint}
-                  googleHealthConnected={data.googleHealthConnected}
                   hasBiometrics={data.hasBiometrics}
-                  isSyncingHealth={isSyncingHealth}
                   isDisconnecting={isDisconnecting}
-                  onSyncHealth={(days) => void handleSyncGoogleHealth(days)}
+                  onRefresh={loadToday}
+                  onNotify={notify}
                   onDisconnectGoogle={() => void handleDisconnectGoogle()}
                 />
               )}

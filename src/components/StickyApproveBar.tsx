@@ -27,7 +27,7 @@ export function StickyApproveBar({
           </div>
         ) : !calendarConnected ? (
           <a
-            href="/api/auth/google?scope=health"
+            href="/api/auth/google"
             className="flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#2A2A2E] active:scale-[0.99]"
           >
             <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
