@@ -20,26 +20,80 @@ function verifyTokenMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(providedBuf, expectedBuf);
 }
 
+function cleanToken(raw: string | null): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value.length > 0 ? value : null;
+}
+
 function extractRequestToken(request: NextRequest): string | null {
   const authHeader = request.headers.get("authorization");
   if (authHeader) {
-    const match = authHeader.match(/^Bearer\s+(.+)$/i);
-    if (match?.[1]?.trim()) {
-      return match[1].trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const extracted = cleanToken(bearerMatch ? (bearerMatch[1] ?? null) : authHeader);
+    if (extracted) {
+      return extracted;
     }
   }
 
-  const webhookToken = request.headers.get("x-webhook-token");
-  if (webhookToken?.trim()) {
-    return webhookToken.trim();
+  for (const headerName of [
+    "x-webhook-token",
+    "x-api-key",
+    "x-auth-token",
+    "x-secret",
+    "token",
+  ]) {
+    const candidate = cleanToken(request.headers.get(headerName));
+    if (candidate) {
+      return candidate;
+    }
   }
 
-  const queryToken = new URL(request.url).searchParams.get("token");
-  if (queryToken?.trim()) {
-    return queryToken.trim();
+  const searchParams = new URL(request.url).searchParams;
+  for (const paramName of ["token", "api_key"]) {
+    const candidate = cleanToken(searchParams.get(paramName));
+    if (candidate) {
+      return candidate;
+    }
   }
 
   return null;
+}
+
+const IGNORED_DIAGNOSTIC_HEADERS = new Set([
+  "host",
+  "connection",
+  "content-length",
+  "content-type",
+  "accept",
+  "accept-encoding",
+  "user-agent",
+]);
+
+function buildSafeAuthError(
+  request: NextRequest,
+  providedToken: string | null,
+  expectedLength: number
+): string {
+  const receivedHeaders = [...request.headers.keys()].filter(
+    (name) => !IGNORED_DIAGNOSTIC_HEADERS.has(name.toLowerCase())
+  );
+  const headerInfo =
+    receivedHeaders.length > 0
+      ? ` Header ricevuti: ${receivedHeaders.join(", ")}.`
+      : "";
+
+  if (providedToken) {
+    return `Token non corrispondente: ricevuti ${providedToken.length} caratteri invece di ${expectedLength}.${headerInfo}`;
+  }
+  return `Nessun token trovato (attesi ${expectedLength} caratteri in Bearer, X-Webhook-Token, X-API-Key o ?token=).${headerInfo}`;
 }
 
 function getTopLevelKeys(raw: unknown): string[] {
@@ -63,6 +117,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const providedToken = extractRequestToken(request);
   if (!providedToken || !verifyTokenMatch(providedToken, expectedKey)) {
+    const diagnosticError = buildSafeAuthError(
+      request,
+      providedToken,
+      expectedKey.length
+    );
     recordWebhookAttempt({
       timestampIso: new Date().toISOString(),
       status: 401,
@@ -70,7 +129,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       topLevelKeys: [],
       syncedDays: 0,
       syncedWorkouts: 0,
-      error: "Authorization Bearer / X-Webhook-Token non valido.",
+      error: diagnosticError,
     });
     return NextResponse.json(
       { error: "Token webhook non valido o mancante." },

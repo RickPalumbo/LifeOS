@@ -280,4 +280,45 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(pingBody.ping).toBe(true);
     expect(getLastWebhookAttempt()?.status).toBe(200);
   });
+
+  it("accetta raw Authorization, X-API-Key, query ?token= e traccia lunghezza errata su 401", async () => {
+    const rawAuthRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { Authorization: '"test-hc-key"' },
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(rawAuthRes.status).toBe(200);
+
+    const apiKeyRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-API-Key": "test-hc-key" },
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(apiKeyRes.status).toBe(200);
+
+    const queryRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook?token=test-hc-key", {
+        method: "POST",
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(queryRes.status).toBe(200);
+
+    const badRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "wrong" },
+        body: JSON.stringify({ ping: true }),
+      })
+    );
+    expect(badRes.status).toBe(401);
+    const attempt = getLastWebhookAttempt();
+    expect(attempt?.status).toBe(401);
+    expect(attempt?.error).toContain("ricevuti 5 caratteri invece di 11");
+    expect(attempt?.error).toContain("x-webhook-token");
+  });
 });
