@@ -90,8 +90,33 @@ function toRomeDateString(rawDateOrIso: string | null | undefined): string | nul
   }).format(parsed);
 }
 
-function mapWorkoutType(rawType: string | null): string {
-  const upper = (rawType ?? "RUNNING").toUpperCase();
+const ANDROIDX_EXERCISE_CODE_MAP: Record<string, string> = {
+  "56": "RUNNING",
+  "57": "RUNNING",
+  "79": "WALKING",
+  "37": "WALKING",
+  "8": "CYCLING",
+  "9": "CYCLING",
+  "70": "STRENGTH",
+  "80": "STRENGTH",
+  "13": "STRENGTH",
+  "16": "STRENGTH",
+  "83": "MOBILITY",
+  "78": "MOBILITY",
+  "51": "MOBILITY",
+  "73": "SWIMMING",
+  "74": "SWIMMING",
+};
+
+function mapWorkoutType(rawType: string | null, fallbackNotes?: string | null): string {
+  const trimmedCode = (rawType ?? "").trim();
+  const mappedCode = ANDROIDX_EXERCISE_CODE_MAP[trimmedCode];
+  if (mappedCode) {
+    return mappedCode;
+  }
+
+  const combined = `${rawType ?? ""} ${fallbackNotes ?? ""}`.trim();
+  const upper = (combined || "RUNNING").toUpperCase();
   if (
     upper.includes("RUN") ||
     upper.includes("CORSA") ||
@@ -112,7 +137,10 @@ function mapWorkoutType(rawType: string | null): string {
   if (upper.includes("YOGA") || upper.includes("MOBIL") || upper.includes("STRETCH")) {
     return "MOBILITY";
   }
-  return upper.slice(0, 40) || "RUNNING";
+  if (upper.includes("SWIM") || upper.includes("NUOT")) {
+    return "SWIMMING";
+  }
+  return (rawType ?? "RUNNING").toUpperCase().slice(0, 40) || "RUNNING";
 }
 
 function getOrCreateBioDay(
@@ -147,9 +175,17 @@ function parseSleepStagesMinutes(stagesRaw: unknown): {
   let lightOrTotalStageMin = 0;
 
   for (const stage of asArray(stagesRaw)) {
+    const rawStage =
+      stage.stage ?? stage.stage_type ?? stage.stageType ?? stage.type ?? stage.level;
     const kind = (
-      pickString(stage, ["stage", "stage_type", "stageType", "type", "level"]) ?? ""
-    ).toUpperCase();
+      typeof rawStage === "number" && Number.isFinite(rawStage)
+        ? String(rawStage)
+        : typeof rawStage === "string"
+          ? rawStage
+          : ""
+    )
+      .trim()
+      .toUpperCase();
     const explicitMin = pickNumber(stage, ["minutes", "durationMin", "duration_minutes"]);
     const explicitSec = pickNumber(stage, ["duration_seconds", "durationSeconds"]);
     const startStr = pickString(stage, ["start_time", "startTime", "dateTime"]);
@@ -165,12 +201,12 @@ function parseSleepStagesMinutes(stagesRaw: unknown): {
     }
 
     if (mins <= 0) continue;
-    if (kind.includes("DEEP")) {
+    if (kind.includes("DEEP") || kind === "5") {
       deepMin += mins;
-    } else if (kind.includes("REM")) {
+    } else if (kind.includes("REM") || kind === "6") {
       remMin += mins;
     }
-    if (!kind.includes("AWAKE")) {
+    if (!kind.includes("AWAKE") && kind !== "1" && kind !== "3" && kind !== "7") {
       lightOrTotalStageMin += mins;
     }
   }
@@ -507,8 +543,15 @@ function processExerciseRecord(
   );
   const rpe = pickNumber(record, ["perceivedExertion", "perceived_exertion", "rpe"]) ?? 0;
   const safeDist = Number((distanceKm ?? 0).toFixed(2));
-  const rawType = pickString(record, ["exercise_type", "exerciseType", "activityName", "type"]);
-  const type = mapWorkoutType(rawType);
+  let rawType = pickString(record, ["exercise_type", "exerciseType", "activityName", "type"]);
+  if (rawType === null) {
+    const numericType = pickNumber(record, ["exercise_type", "exerciseType", "activityName", "type"]);
+    if (numericType !== null) {
+      rawType = String(numericType);
+    }
+  }
+  const notes = pickString(record, ["title", "notes"]);
+  const type = mapWorkoutType(rawType, notes);
   const performedDate = startStr ? new Date(startStr) : null;
   const performedAt =
     performedDate && !Number.isNaN(performedDate.getTime())
@@ -529,7 +572,7 @@ function processExerciseRecord(
       perceivedExertion: rpe,
     }),
     performed_at: performedAt,
-    notes: pickString(record, ["title", "notes"]),
+    notes,
     source: "health_connect",
   });
 }

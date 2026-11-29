@@ -172,6 +172,32 @@ function buildSafeAuthError(
   return `Nessun token trovato (attesi ${expectedLength} caratteri in Bearer, X-Webhook-Token, X-API-Key o ?token=).${headerInfo}${queryInfo}`;
 }
 
+const HEALTH_DATA_CONTAINER_KEYS = new Set([
+  "steps",
+  "sleep",
+  "exercise",
+  "heart_rate",
+  "heart_rate_variability",
+  "resting_heart_rate",
+  "weight",
+  "distance",
+  "hydration",
+  "nutrition",
+  "data",
+  "records",
+]);
+
+function isNotificationOnlyPayload(raw: unknown): boolean {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return false;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.title !== "string" || typeof obj.message !== "string") {
+    return false;
+  }
+  return !Object.keys(obj).some((k) => HEALTH_DATA_CONTAINER_KEYS.has(k));
+}
+
 function getTopLevelKeys(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     return [`array[${raw.length}]`];
@@ -259,6 +285,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         parsedDays: normalized.dayBiometrics.length,
         parsedWorkouts: normalized.workouts.length,
         message: "Connessione HC Webhook verificata con successo!",
+      },
+      { status: 200 }
+    );
+  }
+
+  if (
+    normalized.dayBiometrics.length === 0 &&
+    normalized.dayNutrition.length === 0 &&
+    normalized.workouts.length === 0 &&
+    isNotificationOnlyPayload(rawBody)
+  ) {
+    return NextResponse.json(
+      {
+        ok: true,
+        notificationAck: true,
+        message: "Notifica HC Webhook ricevuta.",
       },
       { status: 200 }
     );

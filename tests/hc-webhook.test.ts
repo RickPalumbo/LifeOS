@@ -476,4 +476,76 @@ describe("HC Webhook & Fitbit/Takeout JSON universal sync", () => {
     expect(body.parsedWorkouts).toBe(1);
     expect(mockGetSupabaseAdminClient).not.toHaveBeenCalled();
   });
+
+  it("maps AndroidX numeric sleep stages (5=DEEP, 6=REM, 1=AWAKE) and exercise codes (79=WALKING, 56=RUNNING)", () => {
+    const numericPayload = {
+      sleep: [
+        {
+          session_end_time: "2026-11-29T07:00:00Z",
+          duration_seconds: 28800,
+          stages: [
+            { stage: 1, duration_seconds: 600 },
+            { stage: 5, duration_seconds: 5400 },
+            { stage: 6, duration_seconds: 6300 },
+          ],
+        },
+      ],
+      exercise: [
+        {
+          type: "79",
+          title: "Camminata",
+          start_time: "2026-11-28T17:00:00Z",
+          end_time: "2026-11-28T17:30:00Z",
+          duration_seconds: 1800,
+          distance_meters: 2100,
+          avg_heart_rate_bpm: 102,
+        },
+        {
+          type: 56,
+          start_time: "2026-11-29T08:00:00Z",
+          end_time: "2026-11-29T08:40:00Z",
+          duration_seconds: 2400,
+          distance_meters: 7200,
+          avg_heart_rate_bpm: 155,
+        },
+      ],
+    };
+
+    const parsed = parseUniversalHealthPayload(numericPayload);
+    expect(parsed.dayBiometrics[0]).toMatchObject({
+      date: "2026-11-29",
+      sleep_total_min: 480,
+      sleep_deep_min: 90,
+      sleep_rem_min: 105,
+    });
+    expect(parsed.workouts).toHaveLength(2);
+    expect(parsed.workouts[0]?.type).toBe("WALKING");
+    expect(parsed.workouts[1]?.type).toBe("RUNNING");
+  });
+
+  it("returns 200 OK for Custom HTTP notification payload { title, message } without overwriting lastWebhookAttempt", async () => {
+    const pingRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({ event: "test", test: true }),
+      })
+    );
+    expect(pingRes.status).toBe(200);
+    const beforeAttempt = getLastWebhookAttempt();
+    expect(beforeAttempt?.status).toBe(200);
+
+    const notifRes = await hcWebhookPost(
+      new NextRequest("http://localhost:3000/api/sync/hc-webhook", {
+        method: "POST",
+        headers: { "X-Webhook-Token": "test-hc-key" },
+        body: JSON.stringify({ title: "Sync complete", message: "Done" }),
+      })
+    );
+    expect(notifRes.status).toBe(200);
+    const body = (await notifRes.json()) as { ok: boolean; notificationAck: boolean };
+    expect(body.ok).toBe(true);
+    expect(body.notificationAck).toBe(true);
+    expect(getLastWebhookAttempt()).toEqual(beforeAttempt);
+  });
 });
