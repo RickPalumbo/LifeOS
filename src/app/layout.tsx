@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "LifeOS",
   },
   icons: {
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090B",
+  themeColor: "#F5F5F0",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -46,9 +46,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="it" className="dark">
+    <html lang="it">
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} min-h-dvh bg-[#09090B] font-sans text-zinc-50 antialiased selection:bg-emerald-500/30 selection:text-emerald-200`}
+        className={`${inter.variable} ${jetbrainsMono.variable} min-h-dvh bg-[#F5F5F0] font-sans text-[#141414] antialiased selection:bg-[#CBEAD3] selection:text-[#111111]`}
       >
         {children}
       </body>

@@ -109,8 +109,8 @@ export function buildGoogleAuthUrl(
       : GOOGLE_CALENDAR_SCOPES;
   return oauth2Client.generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: true,
+    prompt: "consent select_account",
+    include_granted_scopes: false,
     scope: scopes,
     state,
   });
@@ -300,6 +300,24 @@ export async function exchangeCodeAndStoreTokens(code: string): Promise<void> {
 }
 
 export async function clearStoredGoogleTokens(): Promise<void> {
+  // Best-effort token revocation on Google before clearing local cookie/DB
+  try {
+    const existing = await loadStoredTokens();
+    const tokenToRevoke = existing?.refreshToken || existing?.accessToken || "";
+    if (tokenToRevoke) {
+      await fetch("https://oauth2.googleapis.com/revoke", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ token: tokenToRevoke }).toString(),
+        signal: AbortSignal.timeout(4000),
+      });
+    }
+  } catch {
+    // Network or already-revoked tokens must never block local disconnection
+  }
+
   try {
     const cookieStore = await cookies();
     cookieStore.set(TOKEN_COOKIE_NAME, "", {

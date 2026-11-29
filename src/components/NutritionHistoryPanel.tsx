@@ -79,18 +79,18 @@ export function NutritionHistoryPanel({
   return (
     <section
       aria-label="Diario nutrizione e idratazione"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4D8BA] text-[#5C3D21]">
             <Utensils className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               Diario Pasti &amp; Idratazione
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#66666E]">
               {todayNutrition
                 ? `Oggi: ${todayNutrition.calories_kcal} kcal · ${Math.round(todayNutrition.carbs_g)}C / ${Math.round(todayNutrition.protein_g)}P / ${Math.round(todayNutrition.fat_g)}F`
                 : "Nessun pasto registrato oggi"}
@@ -103,7 +103,7 @@ export function NutritionHistoryPanel({
             type="button"
             onClick={() => onQuickAddWater(250)}
             disabled={isAddingWater}
-            className="inline-flex items-center gap-1 rounded-xl border border-sky-500/35 bg-sky-500/12 px-2.5 py-1.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-full bg-[#CBE5F5] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#B8DAEE] disabled:opacity-50"
           >
             <Droplet className="h-3.5 w-3.5" aria-hidden="true" />
             <span>+250ml</span>
@@ -112,7 +112,7 @@ export function NutritionHistoryPanel({
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/12 px-2.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20"
+            className="inline-flex items-center gap-1 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E]"
           >
             {showForm ? (
               <>
@@ -133,11 +133,11 @@ export function NutritionHistoryPanel({
       {showForm && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mt-4 space-y-3 rounded-xl border border-amber-500/30 bg-zinc-950/80 p-4"
+          className="mt-4 space-y-3 rounded-[20px] bg-[#F5F5F0] p-4"
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Calorie (kcal)</span>
+              <span className="font-semibold text-[#55555C]">Calorie (kcal)</span>
               <input
                 type="number"
                 min="0"
@@ -145,12 +145,12 @@ export function NutritionHistoryPanel({
                 value={caloriesKcal}
                 onChange={(e) => setCaloriesKcal(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Carboidrati (g)</span>
+              <span className="font-semibold text-[#55555C]">Carboidrati (g)</span>
               <input
                 type="number"
                 step="0.5"
@@ -159,12 +159,12 @@ export function NutritionHistoryPanel({
                 value={carbsG}
                 onChange={(e) => setCarbsG(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Proteine (g)</span>
+              <span className="font-semibold text-[#55555C]">Proteine (g)</span>
               <input
                 type="number"
                 step="0.5"
@@ -173,12 +173,12 @@ export function NutritionHistoryPanel({
                 value={proteinG}
                 onChange={(e) => setProteinG(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Grassi (g)</span>
+              <span className="font-semibold text-[#55555C]">Grassi (g)</span>
               <input
                 type="number"
                 step="0.5"
@@ -187,12 +187,12 @@ export function NutritionHistoryPanel({
                 value={fatG}
                 onChange={(e) => setFatG(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Acqua (ml)</span>
+              <span className="font-semibold text-[#55555C]">Acqua (ml)</span>
               <input
                 type="number"
                 min="0"
@@ -200,17 +200,17 @@ export function NutritionHistoryPanel({
                 value={waterMl}
                 onChange={(e) => setWaterMl(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-zinc-300">
+          <label className="flex items-center gap-2 text-xs text-[#45454C]">
             <input
               type="checkbox"
               checked={updateLastMeal}
               onChange={(e) => setUpdateLastMeal(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-900 accent-amber-500"
+              className="h-3.5 w-3.5 rounded accent-[#111111]"
             />
             <span>Attiva blocco digestivo 90 minuti da adesso</span>
           </label>
@@ -218,7 +218,7 @@ export function NutritionHistoryPanel({
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60"
           >
             {isSaving && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -230,34 +230,34 @@ export function NutritionHistoryPanel({
 
       {/* 7-Day Table */}
       {recentLogs.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
+        <div className="mt-4 rounded-[20px] bg-[#F5F5F0] p-4 text-center text-xs text-[#66666E]">
           Nessun log nutrizionale registrato.
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-zinc-800/80 bg-zinc-950/60">
+        <div className="mt-4 overflow-x-auto rounded-[20px] bg-[#F5F5F0]">
           <table className="w-full text-left font-mono text-[11px] tabular-nums">
-            <thead className="border-b border-zinc-800/80 text-zinc-400">
+            <thead className="border-b border-black/[0.06] text-[#66666E]">
               <tr>
-                <th className="px-3 py-2 font-medium">Data</th>
-                <th className="px-2 py-2 font-medium">Kcal</th>
-                <th className="px-2 py-2 font-medium">C/P/F (g)</th>
-                <th className="px-3 py-2 text-right font-medium">Acqua</th>
+                <th className="px-3.5 py-2.5 font-semibold">Data</th>
+                <th className="px-2 py-2.5 font-semibold">Kcal</th>
+                <th className="px-2 py-2.5 font-semibold">C/P/F (g)</th>
+                <th className="px-3.5 py-2.5 text-right font-semibold">Acqua</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/60 text-zinc-200">
+            <tbody className="divide-y divide-black/[0.05] text-[#141414]">
               {recentLogs.map((log) => (
                 <tr key={log.date}>
-                  <td className="px-3 py-2 text-zinc-400">
+                  <td className="px-3.5 py-2 text-[#55555C]">
                     {formatShortDate(log.date)}
                   </td>
-                  <td className="px-2 py-2 font-semibold text-emerald-300">
+                  <td className="px-2 py-2 font-bold text-[#14532D]">
                     {log.calories_kcal}
                   </td>
                   <td className="px-2 py-2">
                     {Math.round(log.carbs_g)}/{Math.round(log.protein_g)}/
                     {Math.round(log.fat_g)}
                   </td>
-                  <td className="px-3 py-2 text-right text-sky-300">
+                  <td className="px-3.5 py-2 text-right font-semibold text-[#1E3A5F]">
                     {log.water_ml} ml
                   </td>
                 </tr>

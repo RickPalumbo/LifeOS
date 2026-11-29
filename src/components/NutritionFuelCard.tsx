@@ -17,7 +17,7 @@ interface MacroBarProps {
   remaining: number;
   unit: string;
   barClassName: string;
-  textClassName: string;
+  badgeClassName: string;
 }
 
 function clampPercent(consumed: number, target: number): number {
@@ -32,30 +32,30 @@ function MacroProgressBar({
   remaining,
   unit,
   barClassName,
-  textClassName,
+  badgeClassName,
 }: MacroBarProps) {
   const pct = clampPercent(consumed, target);
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-semibold text-zinc-200">{label}</span>
+        <span className="font-semibold text-[#141414]">{label}</span>
         <div className="flex items-center gap-2 font-mono tabular-nums">
-          <span className="text-zinc-100">
+          <span className="font-semibold text-[#141414]">
             {Math.round(consumed)}
-            <span className="text-zinc-500">
+            <span className="font-normal text-[#76767E]">
               /{Math.round(target)} {unit}
             </span>
           </span>
           <span
-            className={`rounded-md bg-zinc-900 px-1.5 py-0.5 text-[11px] font-medium ${textClassName}`}
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeClassName}`}
           >
             -{Math.round(remaining)} {unit}
           </span>
         </div>
       </div>
 
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-inset ring-zinc-800">
+      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EFEFEA]">
         <div
           className={`h-full rounded-full transition-all duration-500 ease-out ${barClassName}`}
           style={{ width: `${pct}%` }}
@@ -98,27 +98,27 @@ export function NutritionFuelCard({
   return (
     <section
       aria-label="Nutrizione e carburante"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4D8BA] text-[#5C3D21]">
             <Flame className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               Fuel &amp; Recupero Metabolico
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#66666E]">
               Target adattato al carico di oggi
             </p>
           </div>
         </div>
 
         {digestiveLockUntil && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-amber-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF1E6] px-3 py-1 font-mono text-[11px] font-bold tabular-nums text-[#9A4D10]">
             <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-            Blocco digestivo fino alle {formatTimeHHMM(digestiveLockUntil)}
+            Blocco fino alle {formatTimeHHMM(digestiveLockUntil)}
           </span>
         )}
       </div>
@@ -131,8 +131,8 @@ export function NutritionFuelCard({
           target={targetCalories}
           remaining={remainingCalories}
           unit="kcal"
-          barClassName="bg-gradient-to-r from-emerald-500 to-emerald-400"
-          textClassName="text-emerald-300"
+          barClassName="bg-[#3E9D67]"
+          badgeClassName="bg-[#CBEAD3] text-[#14532D]"
         />
 
         <MacroProgressBar
@@ -141,8 +141,8 @@ export function NutritionFuelCard({
           target={targetCarbs}
           remaining={nutritionPlan.remainingCarbsG}
           unit="g"
-          barClassName="bg-gradient-to-r from-amber-500 to-amber-400"
-          textClassName="text-amber-300"
+          barClassName="bg-[#D9822B]"
+          badgeClassName="bg-[#F4D8BA] text-[#5C3D21]"
         />
 
         <MacroProgressBar
@@ -151,46 +151,46 @@ export function NutritionFuelCard({
           target={targetProtein}
           remaining={nutritionPlan.remainingProteinG}
           unit="g"
-          barClassName="bg-gradient-to-r from-sky-500 to-sky-400"
-          textClassName="text-sky-300"
+          barClassName="bg-[#3B82C4]"
+          badgeClassName="bg-[#CBE5F5] text-[#1E3A5F]"
         />
       </div>
 
       {/* Remaining Fat & Hydration Strip */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-[#F5F5F0] px-3.5 py-2.5 text-xs text-[#55555C]">
         <span className="font-mono tabular-nums">
           Grassi residui:{" "}
-          <strong className="text-zinc-200">
+          <strong className="text-[#141414]">
             {Math.round(nutritionPlan.remainingFatG)} g
           </strong>{" "}
-          <span className="text-zinc-500">
+          <span className="text-[#787880]">
             (target {Math.round(nutritionBalance.targetFatG)} g)
           </span>
         </span>
-        <span className="inline-flex items-center gap-1 font-mono tabular-nums text-sky-300">
+        <span className="inline-flex items-center gap-1 font-mono font-bold tabular-nums text-[#1E3A5F]">
           <Droplet className="h-3.5 w-3.5" aria-hidden="true" />
           {nutritionBalance.waterMl} ml
         </span>
       </div>
 
-      {/* Two Highlighted Callout Boxes */}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-emerald-300 uppercase">
+      {/* Two Pastel Callout Boxes */}
+      <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-[20px] bg-[#CBEAD3] p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#14532D] uppercase">
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Pre-Run Fueling</span>
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
+          <p className="mt-1.5 text-xs leading-relaxed text-[#1E3A2A]">
             {nutritionPlan.preRunFueling}
           </p>
         </div>
 
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-amber-300 uppercase">
+        <div className="rounded-[20px] bg-[#F4D8BA] p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#5C3D21] uppercase">
             <Utensils className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Prossimo Pasto</span>
           </div>
-          <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
+          <p className="mt-1.5 text-xs leading-relaxed text-[#422B17]">
             {nutritionPlan.nextMealAdvice}
           </p>
         </div>

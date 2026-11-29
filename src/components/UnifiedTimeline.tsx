@@ -55,19 +55,19 @@ const CATEGORY_STYLES: Record<
   }
 > = {
   RUN: {
-    card: "border-dashed border-emerald-500/55 bg-emerald-500/6",
-    pill: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-    time: "text-emerald-300",
+    card: "bg-[#E9D8FA] border border-[#D4B8F5]",
+    pill: "bg-white text-[#4C1D95]",
+    time: "text-[#4C1D95]",
   },
   MEAL: {
-    card: "border-dashed border-amber-500/55 bg-amber-500/6",
-    pill: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-    time: "text-amber-300",
+    card: "bg-[#F4D8BA] border border-[#EBC49B]",
+    pill: "bg-white text-[#5C3D21]",
+    time: "text-[#5C3D21]",
   },
   RECOVERY: {
-    card: "border-dashed border-sky-500/55 bg-sky-500/6",
-    pill: "border-sky-500/40 bg-sky-500/15 text-sky-300",
-    time: "text-sky-300",
+    card: "bg-[#CBE5F5] border border-[#B2D7EE]",
+    pill: "bg-white text-[#1E3A5F]",
+    time: "text-[#1E3A5F]",
   },
 };
 
@@ -177,18 +177,18 @@ export function UnifiedTimeline({
   return (
     <section
       aria-label="Timeline giornaliera unificata"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-200">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5D1F5] text-[#4C1D95]">
             <Calendar className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               Timeline Unificata di Oggi
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#66666E]">
               {calendarConnected
                 ? "Multi-calendario Google + feed .ics + blocchi LifeOS"
                 : icalFeeds.length > 0
@@ -202,7 +202,7 @@ export function UnifiedTimeline({
           <button
             type="button"
             onClick={() => setShowIcalManager((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-sky-500/40 hover:text-sky-200"
+            className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-[#F5F5F0] px-3 py-1 text-[11px] font-bold text-[#141414] transition hover:bg-[#EAEAE3]"
           >
             {showIcalManager ? (
               <>
@@ -211,13 +211,13 @@ export function UnifiedTimeline({
               </>
             ) : (
               <>
-                <Plus className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                <Plus className="h-3 w-3" aria-hidden="true" />
                 <span>iCal ({icalFeeds.length})</span>
               </>
             )}
           </button>
 
-          <span className="rounded-full border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] tabular-nums text-zinc-400">
+          <span className="rounded-full bg-[#F5F5F0] px-3 py-1 font-mono text-[11px] font-bold tabular-nums text-[#55555C]">
             {items.length} {items.length === 1 ? "blocco" : "blocchi"}
           </span>
         </div>
@@ -225,8 +225,8 @@ export function UnifiedTimeline({
 
       {/* Collapsible iCalendar (.ics) Feed Manager */}
       {showIcalManager && (
-        <div className="mt-4 space-y-3 rounded-xl border border-sky-500/30 bg-zinc-950/80 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+        <div className="mt-4 space-y-3 rounded-[20px] bg-[#CBE5F5]/65 p-4">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#1E3A5F]">
             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Collega feed iCalendar (.ics / webcal://)</span>
           </div>
@@ -242,7 +242,7 @@ export function UnifiedTimeline({
               placeholder="Nome (es. PoliMi Lezioni)"
               value={feedName}
               onChange={(e) => setFeedName(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-sky-500 sm:col-span-4"
+              className="rounded-xl border border-black/10 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-[#8E8E95] outline-none focus:border-[#111111] sm:col-span-4"
             />
             <input
               type="text"
@@ -251,12 +251,12 @@ export function UnifiedTimeline({
               placeholder="https://... o webcal://..."
               value={feedUrl}
               onChange={(e) => setFeedUrl(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-sky-500 sm:col-span-6"
+              className="rounded-xl border border-black/10 bg-white px-3 py-2 font-mono text-xs text-[#141414] placeholder:text-[#8E8E95] outline-none focus:border-[#111111] sm:col-span-6"
             />
             <button
               type="submit"
               disabled={isSavingFeed}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-zinc-950 transition hover:bg-sky-400 disabled:opacity-60 sm:col-span-2"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#111111] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60 sm:col-span-2"
             >
               {isSavingFeed ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -267,17 +267,17 @@ export function UnifiedTimeline({
           </form>
 
           {icalFeeds.length > 0 && (
-            <div className="space-y-1.5 border-t border-zinc-800/80 pt-2.5">
+            <div className="space-y-1.5 pt-1">
               {icalFeeds.map((feed) => (
                 <div
                   key={feed.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs shadow-xs"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-zinc-200">
+                    <p className="truncate font-bold text-[#141414]">
                       {feed.name}
                     </p>
-                    <p className="truncate font-mono text-[10px] text-zinc-500">
+                    <p className="truncate font-mono text-[10px] text-[#66666E]">
                       {feed.url}
                     </p>
                   </div>
@@ -286,7 +286,7 @@ export function UnifiedTimeline({
                     onClick={() => void handleDeleteIcalFeed(feed.id)}
                     disabled={deletingFeedId === feed.id}
                     aria-label={`Rimuovi feed ${feed.name}`}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-zinc-700 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FCE3E5] text-[#9F2432] transition hover:bg-[#F8D0D4] disabled:opacity-40"
                   >
                     {deletingFeedId === feed.id ? (
                       <Loader2
@@ -305,7 +305,7 @@ export function UnifiedTimeline({
       )}
 
       {items.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
+        <div className="mt-4 rounded-[20px] bg-[#F5F5F0] p-4 text-center text-xs text-[#66666E]">
           Nessun evento in agenda o blocco proposto per oggi.
         </div>
       ) : (
@@ -320,45 +320,39 @@ export function UnifiedTimeline({
               return (
                 <div
                   key={item.key}
-                  className={`rounded-xl border p-3.5 transition-colors ${
+                  className={`rounded-[22px] p-4 transition-colors ${
                     event.isLifeOS
-                      ? "border-emerald-500/35 bg-emerald-950/20"
+                      ? "bg-[#CBEAD3]"
                       : event.source === "ical"
-                        ? "border-sky-500/25 bg-sky-950/15"
-                        : "border-zinc-800 bg-zinc-900/80"
+                        ? "bg-[#CBE5F5]/75"
+                        : "bg-[#F5F5F0]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold tabular-nums text-zinc-300">
+                        <span className="font-mono text-xs font-bold tabular-nums text-[#33333A]">
                           {formatTimeHHMM(event.startIso)} –{" "}
                           {formatTimeHHMM(event.endIso)}
                         </span>
                         {event.isLifeOS ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D] shadow-xs">
                             <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                             Sincronizzato
                           </span>
                         ) : (
-                          <span
-                            className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${
-                              event.source === "ical"
-                                ? "border-sky-500/35 bg-sky-500/12 text-sky-300"
-                                : "border-zinc-700 bg-zinc-800/80 text-zinc-300"
-                            }`}
-                          >
+                          <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#45454C] shadow-xs">
                             {badgeLabel}
                           </span>
                         )}
                       </div>
 
-                      <p className="truncate text-sm font-semibold text-zinc-100">
+                      <p className="truncate text-sm font-bold text-[#141414]">
                         {event.summary}
                       </p>
 
                       {event.location && (
-                        <p className="flex items-center gap-1 text-xs text-zinc-400">
+                        <p className="flex items-center gap-1 text-xs text-[#55555C]">
                           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{event.location}</span>
                         </p>
@@ -375,34 +369,34 @@ export function UnifiedTimeline({
             return (
               <div
                 key={item.key}
-                className={`rounded-xl border p-3.5 transition-colors ${style.card}`}
+                className={`rounded-[22px] p-4 transition-colors ${style.card}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`font-mono text-xs font-semibold tabular-nums ${style.time}`}
+                        className={`font-mono text-xs font-bold tabular-nums ${style.time}`}
                       >
                         {formatTimeHHMM(event.startIso)} –{" "}
                         {formatTimeHHMM(event.endIso)}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider ${style.pill}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider shadow-xs ${style.pill}`}
                       >
                         <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                         {event.category}
                       </span>
                       {approvedOnCalendar && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D]">
                           Confermato
                         </span>
                       )}
                     </div>
 
-                    <p className="text-sm font-semibold text-zinc-50">
+                    <p className="text-sm font-bold text-[#141414]">
                       {event.title}
                     </p>
-                    <p className="text-xs leading-relaxed text-zinc-300">
+                    <p className="text-xs leading-relaxed text-[#33333A]">
                       {event.description}
                     </p>
                   </div>
@@ -417,7 +411,7 @@ export function UnifiedTimeline({
                         ? "Piano già sincronizzato su Calendar"
                         : "Rimuovi blocco proposto"
                     }
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-700/70 bg-zinc-900/80 text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-zinc-700/70 disabled:hover:bg-zinc-900/80 disabled:hover:text-zinc-400"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/80 text-[#55555C] transition hover:bg-[#FCE3E5] hover:text-[#9F2432] disabled:cursor-not-allowed disabled:opacity-35"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

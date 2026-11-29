@@ -62,21 +62,21 @@ function shiftIsoDate(dateStr: string, deltaDays: number): string {
 function WorkoutTypeIcon({ type }: { type: string }) {
   switch (type.toUpperCase()) {
     case "CYCLING":
-      return <Bike className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />;
+      return <Bike className="h-3.5 w-3.5 text-[#1E3A5F]" aria-hidden="true" />;
     case "STRENGTH":
       return (
-        <Dumbbell className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+        <Dumbbell className="h-3.5 w-3.5 text-[#5C3D21]" aria-hidden="true" />
       );
     case "RUNNING":
       return (
         <Footprints
-          className="h-3.5 w-3.5 text-emerald-400"
+          className="h-3.5 w-3.5 text-[#14532D]"
           aria-hidden="true"
         />
       );
     default:
       return (
-        <Activity className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+        <Activity className="h-3.5 w-3.5 text-[#55555C]" aria-hidden="true" />
       );
   }
 }
@@ -175,19 +175,19 @@ export function WorkoutsPanel({
   return (
     <section
       aria-label="Registro allenamenti"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#CBEAD3] text-[#14532D]">
             <Footprints className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               Diario Allenamenti
             </h3>
-            <p className="text-xs text-zinc-400">
-              Tutte le sessioni registrate da Health Connect e manuali
+            <p className="text-xs text-[#66666E]">
+              Sessioni sincronizzate dal Watch e inserimenti manuali
             </p>
           </div>
         </div>
@@ -195,7 +195,7 @@ export function WorkoutsPanel({
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E]"
         >
           {showForm ? (
             <>
@@ -211,23 +211,23 @@ export function WorkoutsPanel({
         </button>
       </div>
 
-      {/* Summary Strip */}
-      <div className="mt-3.5 grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2">
-          <div className="text-[11px] text-zinc-400">7 Giorni</div>
-          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-emerald-300">
+      {/* Pastel Summary Strip */}
+      <div className="mt-4 grid grid-cols-3 gap-2.5">
+        <div className="rounded-[18px] bg-[#CBEAD3] px-3.5 py-2.5">
+          <div className="text-[11px] font-semibold text-[#2E4E38]">7 Giorni</div>
+          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#141414]">
             {total7dKm.toFixed(1)} km
           </div>
         </div>
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2">
-          <div className="text-[11px] text-zinc-400">28 Giorni</div>
-          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-zinc-100">
+        <div className="rounded-[18px] bg-[#F5F5F0] px-3.5 py-2.5">
+          <div className="text-[11px] font-semibold text-[#66666E]">28 Giorni</div>
+          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#141414]">
             {total28dKm.toFixed(1)} km
           </div>
         </div>
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2">
-          <div className="text-[11px] text-zinc-400">Passo Medio</div>
-          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-zinc-100">
+        <div className="rounded-[18px] bg-[#E5D1F5] px-3.5 py-2.5">
+          <div className="text-[11px] font-semibold text-[#47335C]">Passo Medio</div>
+          <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#141414]">
             {avgRunPace ?? "—"}
           </div>
         </div>
@@ -237,15 +237,15 @@ export function WorkoutsPanel({
       {showForm && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mt-4 space-y-3 rounded-xl border border-emerald-500/30 bg-zinc-950/80 p-4"
+          className="mt-4 space-y-3 rounded-[20px] bg-[#F5F5F0] p-4"
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Tipo</span>
+              <span className="font-semibold text-[#55555C]">Tipo</span>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as WorkoutTypeOption)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 text-xs text-[#141414] outline-none focus:border-[#111111]"
               >
                 {Object.entries(WORKOUT_TYPE_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
@@ -256,18 +256,18 @@ export function WorkoutsPanel({
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Data</span>
+              <span className="font-semibold text-[#55555C]">Data</span>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Distanza (km)</span>
+              <span className="font-semibold text-[#55555C]">Distanza (km)</span>
               <input
                 type="number"
                 step="0.1"
@@ -275,12 +275,12 @@ export function WorkoutsPanel({
                 max="200"
                 value={distanceKm}
                 onChange={(e) => setDistanceKm(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Durata (min)</span>
+              <span className="font-semibold text-[#55555C]">Durata (min)</span>
               <input
                 type="number"
                 min="1"
@@ -288,24 +288,24 @@ export function WorkoutsPanel({
                 value={durationMin}
                 onChange={(e) => setDurationMin(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">FC Media (bpm)</span>
+              <span className="font-semibold text-[#55555C]">FC Media (bpm)</span>
               <input
                 type="number"
                 min="0"
                 max="240"
                 value={avgHr}
                 onChange={(e) => setAvgHr(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Sforzo RPE (0–10)</span>
+              <span className="font-semibold text-[#55555C]">Sforzo RPE (0–10)</span>
               <input
                 type="number"
                 step="0.5"
@@ -313,27 +313,27 @@ export function WorkoutsPanel({
                 max="10"
                 value={rpe}
                 onChange={(e) => setRpe(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
           </div>
 
           <label className="block space-y-1 text-xs">
-            <span className="text-zinc-400">Note sessione</span>
+            <span className="font-semibold text-[#55555C]">Note sessione</span>
             <input
               type="text"
               maxLength={240}
               placeholder="Es. Corsa facile Parco Forlanini, ottime sensazioni"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-[#8E8E95] outline-none focus:border-[#111111]"
             />
           </label>
 
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60"
           >
             {isSaving && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -345,7 +345,7 @@ export function WorkoutsPanel({
 
       {/* Workouts List */}
       {workouts.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
+        <div className="mt-4 rounded-[20px] bg-[#F5F5F0] p-4 text-center text-xs text-[#66666E]">
           Nessun allenamento registrato negli ultimi 28 giorni.
         </div>
       ) : (
@@ -356,43 +356,45 @@ export function WorkoutsPanel({
             return (
               <div
                 key={workoutId ?? `${w.date}-${w.performed_at}-${idx}`}
-                className="flex items-start justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-950/65 p-3"
+                className="flex items-start justify-between gap-3 rounded-[20px] bg-[#F5F5F0] p-3.5"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#141414] shadow-xs">
                       <WorkoutTypeIcon type={w.type} />
                       <span>
                         {WORKOUT_TYPE_LABELS[w.type as WorkoutTypeOption] ??
                           w.type}
                       </span>
                     </span>
-                    <span className="font-mono text-[11px] font-medium text-zinc-400">
+                    <span className="font-mono text-[11px] font-semibold text-[#55555C]">
                       {formatShortDate(w.date)}
                     </span>
-                    <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                      {w.source === "manual" ? "Manuale" : "Health Connect"}
+                    <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#66666E]">
+                      {w.source === "manual" ? "Manuale" : "Watch / Health"}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tabular-nums text-zinc-200">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tabular-nums text-[#33333A]">
                     {w.distance_km > 0 && (
-                      <strong className="text-emerald-300">
+                      <strong className="text-[#14532D]">
                         {w.distance_km.toFixed(1)} km
                       </strong>
                     )}
                     <span>{Math.round(w.duration_min)} min</span>
-                    {pace && <span className="text-zinc-300">@ {pace}</span>}
+                    {pace && <span>@ {pace}</span>}
                     {w.avg_hr > 0 && (
-                      <span className="text-rose-300">{w.avg_hr} bpm</span>
+                      <span className="font-semibold text-[#9F2432]">
+                        {w.avg_hr} bpm
+                      </span>
                     )}
-                    <span className="text-zinc-400">
+                    <span className="text-[#66666E]">
                       {Math.round(w.training_load_au)} AU
                     </span>
                   </div>
 
                   {w.notes && (
-                    <p className="text-xs text-zinc-400">{w.notes}</p>
+                    <p className="text-xs text-[#55555C]">{w.notes}</p>
                   )}
                 </div>
 
@@ -402,7 +404,7 @@ export function WorkoutsPanel({
                     onClick={() => void handleDelete(workoutId)}
                     disabled={deletingId === workoutId}
                     aria-label="Elimina allenamento"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-500 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#66666E] shadow-xs transition hover:bg-[#FCE3E5] hover:text-[#9F2432] disabled:opacity-40"
                   >
                     {deletingId === workoutId ? (
                       <Loader2

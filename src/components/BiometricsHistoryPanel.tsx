@@ -34,32 +34,32 @@ const METRIC_CONFIGS: Record<MetricKey, MetricConfig> = {
   sleep: {
     label: "Sonno",
     unit: "min",
-    stroke: "#818CF8",
-    fill: "rgba(129, 140, 248, 0.16)",
+    stroke: "#6D4C9D",
+    fill: "rgba(229, 209, 245, 0.55)",
     extract: (r) => r.sleep_total_min,
     format: formatSleepMinutes,
   },
   rhr: {
     label: "RHR",
     unit: "bpm",
-    stroke: "#FB7185",
-    fill: "rgba(251, 113, 133, 0.16)",
+    stroke: "#B93848",
+    fill: "rgba(252, 227, 229, 0.7)",
     extract: (r) => r.resting_hr,
     format: (v) => `${Math.round(v)} bpm`,
   },
   distance: {
     label: "Volume",
     unit: "km",
-    stroke: "#34D399",
-    fill: "rgba(52, 211, 153, 0.16)",
+    stroke: "#1B6B44",
+    fill: "rgba(203, 234, 211, 0.65)",
     extract: (r) => r.distance_km,
     format: (v) => `${v.toFixed(1)} km`,
   },
   weight: {
     label: "Peso",
     unit: "kg",
-    stroke: "#FBBF24",
-    fill: "rgba(251, 191, 36, 0.16)",
+    stroke: "#9A5B13",
+    fill: "rgba(244, 216, 186, 0.65)",
     extract: (r) => r.weight_kg,
     format: (v) => `${v.toFixed(1)} kg`,
   },
@@ -202,18 +202,18 @@ export function BiometricsHistoryPanel({
   return (
     <section
       aria-label="Biometria e trend 14 giorni"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5D1F5] text-[#4C1D95]">
             <Activity className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               Biometria &amp; Trend ({rangeDays}g)
             </h3>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#66666E]">
               Architettura sonno, RHR, carico e peso
             </p>
           </div>
@@ -222,7 +222,7 @@ export function BiometricsHistoryPanel({
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-indigo-500/40 hover:text-indigo-200"
+          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#F5F5F0] px-3.5 py-1.5 text-xs font-bold text-[#141414] transition hover:bg-[#EAEAE3]"
         >
           {showForm ? (
             <>
@@ -240,44 +240,42 @@ export function BiometricsHistoryPanel({
 
       {/* Sleep Breakdown Bar */}
       {todayBiometrics && totalSleep > 0 && (
-        <div className="mt-4 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3">
+        <div className="mt-4 rounded-[20px] bg-[#F5F5F0] p-3.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-zinc-200">
-              Fasi Sonno Oggi
-            </span>
-            <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+            <span className="font-bold text-[#141414]">Fasi Sonno Oggi</span>
+            <span className="font-mono text-[11px] tabular-nums text-[#55555C]">
               Profondo {todayBiometrics.sleep_deep_min}m · REM{" "}
               {todayBiometrics.sleep_rem_min}m
             </span>
           </div>
-          <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-900">
+          <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-white">
             <div
-              className="bg-indigo-500"
+              className="bg-[#7C3AED]"
               style={{ width: `${deepPct}%` }}
               title={`Profondo ${deepPct}%`}
             />
             <div
-              className="bg-sky-400"
+              className="bg-[#38BDF8]"
               style={{ width: `${remPct}%` }}
               title={`REM ${remPct}%`}
             />
             <div
-              className="bg-zinc-600"
+              className="bg-[#D4D4C8]"
               style={{ width: `${lightPct}%` }}
               title={`Leggero ${lightPct}%`}
             />
           </div>
-          <div className="mt-2 flex items-center gap-4 text-[10px] text-zinc-400">
+          <div className="mt-2 flex items-center gap-4 text-[10px] font-semibold text-[#55555C]">
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-indigo-500" />
+              <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
               Profondo {deepPct}%
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-sky-400" />
+              <span className="h-2 w-2 rounded-full bg-[#38BDF8]" />
               REM {remPct}%
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-zinc-600" />
+              <span className="h-2 w-2 rounded-full bg-[#D4D4C8]" />
               Leggero {lightPct}%
             </span>
           </div>
@@ -292,10 +290,10 @@ export function BiometricsHistoryPanel({
               key={key}
               type="button"
               onClick={() => setSelectedMetric(key)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                 selectedMetric === key
-                  ? "bg-zinc-100 text-zinc-950"
-                  : "border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200"
+                  ? "bg-[#111111] text-white"
+                  : "bg-[#F5F5F0] text-[#55555C] hover:bg-[#EAEAE3]"
               }`}
             >
               {METRIC_CONFIGS[key].label}
@@ -303,16 +301,16 @@ export function BiometricsHistoryPanel({
           ))}
         </div>
 
-        <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950/70 p-0.5 font-mono text-[10px]">
+        <div className="inline-flex rounded-full bg-[#F5F5F0] p-0.5 font-mono text-[10px]">
           {([14, 30, 90] as const).map((days) => (
             <button
               key={days}
               type="button"
               onClick={() => setRangeDays(days)}
-              className={`rounded-md px-2 py-0.5 font-semibold transition ${
+              className={`rounded-full px-2.5 py-0.5 font-bold transition ${
                 rangeDays === days
-                  ? "bg-indigo-500 text-white"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "bg-[#111111] text-white"
+                  : "text-[#55555C] hover:text-[#141414]"
               }`}
             >
               {days}g
@@ -323,13 +321,14 @@ export function BiometricsHistoryPanel({
 
       {/* SVG Trend Chart */}
       {chartSlice.length > 0 ? (
-        <div className="mt-3 rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3">
-          <div className="mb-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-400">
+        <div className="mt-3 rounded-[20px] bg-[#F5F5F0] p-3.5">
+          <div className="mb-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-[#55555C]">
             <span>
-              Min <strong className="text-zinc-200">{cfg.format(minVal)}</strong>
+              Min <strong className="text-[#141414]">{cfg.format(minVal)}</strong>
             </span>
             <span>
-              Media <strong className="text-zinc-200">{cfg.format(avgVal)}</strong>
+              Media{" "}
+              <strong className="text-[#141414]">{cfg.format(avgVal)}</strong>
             </span>
             <span>
               Oggi{" "}
@@ -351,7 +350,7 @@ export function BiometricsHistoryPanel({
                 d={linePath}
                 fill="none"
                 stroke={cfg.stroke}
-                strokeWidth="2.2"
+                strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
@@ -361,7 +360,7 @@ export function BiometricsHistoryPanel({
                 key={pt.date}
                 cx={pt.x}
                 cy={pt.y}
-                r="2.8"
+                r="3"
                 fill={cfg.stroke}
               >
                 <title>
@@ -371,7 +370,7 @@ export function BiometricsHistoryPanel({
             ))}
           </svg>
 
-          <div className="mt-1 flex justify-between font-mono text-[10px] text-zinc-500">
+          <div className="mt-1 flex justify-between font-mono text-[10px] text-[#66666E]">
             <span>{formatShortDate(chartSlice[0]!.date)}</span>
             <span>
               {formatShortDate(chartSlice[chartSlice.length - 1]!.date)}
@@ -379,7 +378,7 @@ export function BiometricsHistoryPanel({
           </div>
         </div>
       ) : (
-        <div className="mt-3 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
+        <div className="mt-3 rounded-[20px] bg-[#F5F5F0] p-4 text-center text-xs text-[#66666E]">
           Nessuno storico biometrico disponibile.
         </div>
       )}
@@ -388,11 +387,11 @@ export function BiometricsHistoryPanel({
       {showForm && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mt-4 space-y-3 rounded-xl border border-indigo-500/30 bg-zinc-950/80 p-4"
+          className="mt-4 space-y-3 rounded-[20px] bg-[#F5F5F0] p-4"
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Sonno tot (min)</span>
+              <span className="font-semibold text-[#55555C]">Sonno tot (min)</span>
               <input
                 type="number"
                 min="0"
@@ -400,12 +399,12 @@ export function BiometricsHistoryPanel({
                 value={sleepTotalMin}
                 onChange={(e) => setSleepTotalMin(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Profondo (min)</span>
+              <span className="font-semibold text-[#55555C]">Profondo (min)</span>
               <input
                 type="number"
                 min="0"
@@ -413,12 +412,12 @@ export function BiometricsHistoryPanel({
                 value={sleepDeepMin}
                 onChange={(e) => setSleepDeepMin(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">REM (min)</span>
+              <span className="font-semibold text-[#55555C]">REM (min)</span>
               <input
                 type="number"
                 min="0"
@@ -426,12 +425,12 @@ export function BiometricsHistoryPanel({
                 value={sleepRemMin}
                 onChange={(e) => setSleepRemMin(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Efficienza (%)</span>
+              <span className="font-semibold text-[#55555C]">Efficienza (%)</span>
               <input
                 type="number"
                 step="0.1"
@@ -440,12 +439,12 @@ export function BiometricsHistoryPanel({
                 value={sleepEfficiency}
                 onChange={(e) => setSleepEfficiency(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">RHR (bpm)</span>
+              <span className="font-semibold text-[#55555C]">RHR (bpm)</span>
               <input
                 type="number"
                 min="25"
@@ -453,12 +452,12 @@ export function BiometricsHistoryPanel({
                 value={restingHr}
                 onChange={(e) => setRestingHr(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">HRV (ms)</span>
+              <span className="font-semibold text-[#55555C]">HRV (ms)</span>
               <input
                 type="number"
                 step="0.1"
@@ -466,12 +465,12 @@ export function BiometricsHistoryPanel({
                 max="300"
                 value={hrvRmssd}
                 onChange={(e) => setHrvRmssd(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Peso (kg)</span>
+              <span className="font-semibold text-[#55555C]">Peso (kg)</span>
               <input
                 type="number"
                 step="0.1"
@@ -480,7 +479,7 @@ export function BiometricsHistoryPanel({
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
           </div>
@@ -488,7 +487,7 @@ export function BiometricsHistoryPanel({
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60"
           >
             {isSaving && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

@@ -39,32 +39,32 @@ const STATUS_BADGE: Record<
 > = {
   PLANNED: {
     label: "Pianificata",
-    className: "border-zinc-700/80 bg-zinc-800/70 text-zinc-300",
+    className: "bg-white text-[#55555C]",
   },
   COMPLETED: {
     label: "Completata Watch",
-    className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    className: "bg-[#CBEAD3] text-[#14532D]",
   },
   PARTIAL: {
     label: "Parziale",
-    className: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    className: "bg-[#F4D8BA] text-[#5C3D21]",
   },
   ADAPTED: {
     label: "Adattata AI",
-    className: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+    className: "bg-[#CBE5F5] text-[#1E3A5F]",
   },
   SKIPPED: {
     label: "Saltata",
-    className: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+    className: "bg-[#FCE3E5] text-[#9F2432]",
   },
 };
 
 const PHASE_BADGE: Record<WorkoutBlockPhase, string> = {
-  WARMUP: "border-zinc-700 bg-zinc-900 text-zinc-300",
-  MAIN: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
-  INTERVAL: "border-amber-500/35 bg-amber-500/10 text-amber-300",
-  RECOVERY: "border-sky-500/35 bg-sky-500/10 text-sky-300",
-  COOLDOWN: "border-zinc-700 bg-zinc-900 text-zinc-400",
+  WARMUP: "bg-white text-[#55555C]",
+  MAIN: "bg-[#CBEAD3] text-[#14532D]",
+  INTERVAL: "bg-[#F4D8BA] text-[#5C3D21]",
+  RECOVERY: "bg-[#CBE5F5] text-[#1E3A5F]",
+  COOLDOWN: "bg-white text-[#66666E]",
 };
 
 function formatShortDate(dateStr: string): string {
@@ -100,7 +100,9 @@ export function TrainingPlanPanel({
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
-  const [expandedWatchIds, setExpandedWatchIds] = useState<Record<string, boolean>>({});
+  const [expandedWatchIds, setExpandedWatchIds] = useState<
+    Record<string, boolean>
+  >({});
 
   const stats = useMemo(() => {
     const runningSessions = sessions.filter((s) => s.session_type !== "REST");
@@ -226,18 +228,20 @@ export function TrainingPlanPanel({
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-4 sm:p-5">
+    <section className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <h2 className="text-sm font-bold tracking-tight text-zinc-100">
-              Piano Corsa Gemini & Auto-Adattamento Watch
+        <div className="flex items-start gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#CBEAD3] text-[#14532D]">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold tracking-tight text-[#141414]">
+              Piano Corsa Gemini &amp; Auto-Adattamento Watch
             </h2>
+            <p className="mt-0.5 text-xs text-[#66666E]">
+              Incolla la scheda da Gemini: LifeOS crea i blocchi strutturati, li abbina al Pixel Watch 4 e li adatta al tuo stato fisico.
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Incolla la scheda da Gemini: LifeOS crea i blocchi strutturati, li abbina alle corse del Pixel Watch 4 e li adatta al tuo stato fisico.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -246,7 +250,7 @@ export function TrainingPlanPanel({
               <button
                 type="button"
                 onClick={() => setShowImporter((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#F5F5F0] px-3.5 py-1.5 text-xs font-bold text-[#141414] transition hover:bg-[#EAEAE3]"
               >
                 {showImporter ? (
                   <>
@@ -265,7 +269,7 @@ export function TrainingPlanPanel({
                 disabled={isDeleting}
                 onClick={() => void handleDeletePlan()}
                 aria-label="Rimuovi piano attivo"
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full bg-[#FCE3E5] px-3 py-1.5 text-xs font-bold text-[#9F2432] transition hover:bg-[#F8D0D4] disabled:opacity-50"
               >
                 {isDeleting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -281,11 +285,11 @@ export function TrainingPlanPanel({
       {showImporter && (
         <form
           onSubmit={(e) => void handleImport(e)}
-          className="mt-4 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5"
+          className="mt-4 space-y-3 rounded-[22px] bg-[#F5F5F0] p-4"
         >
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#55555C]">
                 Nome Piano
               </span>
               <input
@@ -293,11 +297,11 @@ export function TrainingPlanPanel({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Es. Mezza Maratona Sub-1h55"
-                className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-[#8E8E95] focus:border-[#111111] focus:outline-none"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#55555C]">
                 Obiettivo (opzionale)
               </span>
               <input
@@ -305,32 +309,32 @@ export function TrainingPlanPanel({
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
                 placeholder="Es. 21.1 km @ 5:25/km"
-                className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-[#8E8E95] focus:border-[#111111] focus:outline-none"
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#55555C]">
                 Data Inizio
               </span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2 font-mono text-xs text-[#141414] focus:border-[#111111] focus:outline-none"
               />
             </label>
           </div>
 
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#55555C]">
               Incolla qui il piano generato da Gemini
             </span>
             <textarea
-              rows={6}
+              rows={5}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder={`Esempio:\nSettimana 1\nLunedì: Riposo completo\nMartedì: Corsa Facile 8 km @ 5:50/km\nGiovedì: Ripetute 6x1000m @ 5:05/km (recupero 2' jog)\nDomenica: Lungo progressivo 15 km @ 5:35/km`}
-              className="mt-1 w-full rounded-lg border border-zinc-700/80 bg-zinc-950 p-3 text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-black/10 bg-white p-3 text-xs leading-relaxed text-[#141414] placeholder:text-[#8E8E95] focus:border-[#111111] focus:outline-none"
             />
           </label>
 
@@ -338,7 +342,7 @@ export function TrainingPlanPanel({
             <button
               type="submit"
               disabled={isImporting}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60"
             >
               {isImporting ? (
                 <>
@@ -359,34 +363,34 @@ export function TrainingPlanPanel({
       {activePlan && (
         <div className="mt-4 space-y-3">
           {/* Plan header & Pixel Watch 4 matching KPI strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-zinc-900/50 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-[#F5F5F0] px-4 py-3">
             <div>
-              <div className="text-xs font-bold text-zinc-100">
+              <div className="text-xs font-bold text-[#141414]">
                 {activePlan.name}
               </div>
               {activePlan.goal && (
-                <div className="text-[11px] text-zinc-400">
+                <div className="text-[11px] text-[#66666E]">
                   Obiettivo: {activePlan.goal}
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-200">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-semibold text-[#141414] shadow-xs">
                 <CheckCircle2
-                  className="h-3.5 w-3.5 text-emerald-400"
+                  className="h-3.5 w-3.5 text-[#16A34A]"
                   aria-hidden="true"
                 />
                 <span>
-                  {stats.doneRun}/{stats.totalRun} uscite completate
+                  {stats.doneRun}/{stats.totalRun} completate
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-200">
-                <Watch className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-semibold text-[#141414] shadow-xs">
+                <Watch className="h-3.5 w-3.5 text-[#1E3A5F]" aria-hidden="true" />
                 <span>
                   Delta Watch:{" "}
                   {stats.avgDelta !== null
                     ? formatPaceDelta(stats.avgDelta)
-                    : "In attesa di sync corse"}
+                    : "In attesa di sync"}
                 </span>
               </div>
             </div>
@@ -407,50 +411,50 @@ export function TrainingPlanPanel({
               return (
                 <article
                   key={session.id}
-                  className={`rounded-xl border p-3 transition ${
-                    isToday
-                      ? "border-emerald-500/45 bg-emerald-500/[0.04]"
-                      : "border-zinc-800/80 bg-zinc-900/40"
+                  className={`rounded-[22px] p-4 transition ${
+                    isToday ? "bg-[#DCF2E2]" : "bg-[#F5F5F0]"
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[#55555C]">
                           S{session.week_number} • {formatShortDate(session.date)}
                         </span>
                         {isToday && (
-                          <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                          <span className="rounded-full bg-[#111111] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                             Oggi
                           </span>
                         )}
                         <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs ${badge.className}`}
                         >
                           {badge.label}
                         </span>
                         {watchWorkout && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E5D1F5] px-2.5 py-0.5 text-[10px] font-bold text-[#4C1D95]">
                             <HeartPulse className="h-3 w-3" aria-hidden="true" />
-                            {watchWorkout.watchModeLabel} • {watchWorkout.primaryHrZone.minBpm}-{watchWorkout.primaryHrZone.maxBpm} bpm
+                            {watchWorkout.watchModeLabel} •{" "}
+                            {watchWorkout.primaryHrZone.minBpm}-
+                            {watchWorkout.primaryHrZone.maxBpm} bpm
                           </span>
                         )}
                       </div>
 
-                      <h3 className="mt-1 text-xs font-bold text-zinc-100">
+                      <h3 className="mt-1.5 text-sm font-bold text-[#141414]">
                         {session.title}
                       </h3>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
-                        <span className="inline-flex items-center gap-1">
-                          <Activity className="h-3 w-3 text-zinc-500" aria-hidden="true" />
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-[#55555C]">
+                        <span className="inline-flex items-center gap-1 font-medium">
+                          <Activity className="h-3 w-3" aria-hidden="true" />
                           Target:{" "}
                           {session.session_type === "REST"
                             ? "Riposo"
                             : `${session.target_distance_km} km • ${session.target_duration_min} min @ ${session.target_pace_min_km}`}
                         </span>
                         {session.actual_distance_km !== null && (
-                          <span className="inline-flex items-center gap-1 text-emerald-300">
+                          <span className="inline-flex items-center gap-1 font-bold text-[#14532D]">
                             <Watch className="h-3 w-3" aria-hidden="true" />
                             Watch: {session.actual_distance_km} km @{" "}
                             {session.actual_pace_min_km ?? "-"}
@@ -465,10 +469,10 @@ export function TrainingPlanPanel({
                         <button
                           type="button"
                           onClick={() => toggleWatchDrawer(session.id, isToday)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/10 px-2 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/20"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#111111] px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#2A2A2E]"
                         >
                           <Watch className="h-3 w-3" aria-hidden="true" />
-                          <span>Configura su Pixel Watch 4</span>
+                          <span>Configura Watch 4</span>
                           {isWatchOpen ? (
                             <ChevronUp className="h-3 w-3" aria-hidden="true" />
                           ) : (
@@ -478,25 +482,28 @@ export function TrainingPlanPanel({
                         <a
                           href={`/api/watch/planned-workouts?format=tcx&sessionId=${encodeURIComponent(session.id)}`}
                           download={`lifeos-workout-${session.date}.tcx`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                          className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-[#141414] shadow-xs transition hover:bg-[#EAEAE3]"
                         >
                           <Download className="h-3 w-3" aria-hidden="true" />
-                          <span>Scarica .tcx</span>
+                          <span>.tcx</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => void handleCopySessionJson(session)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-950 px-2 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                          className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-[#141414] shadow-xs transition hover:bg-[#EAEAE3]"
                         >
                           {copiedSessionId === session.id ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                              <Check
+                                className="h-3 w-3 text-[#16A34A]"
+                                aria-hidden="true"
+                              />
                               <span>Copiato</span>
                             </>
                           ) : (
                             <>
                               <ClipboardCopy className="h-3 w-3" aria-hidden="true" />
-                              <span>Copia Health Connect JSON</span>
+                              <span>JSON</span>
                             </>
                           )}
                         </button>
@@ -505,17 +512,17 @@ export function TrainingPlanPanel({
                   </div>
 
                   {session.adaptation_note && (
-                    <p className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-200">
+                    <p className="mt-2.5 rounded-xl bg-[#CBE5F5] px-3 py-2 text-[11px] font-medium text-[#1E3A5F]">
                       Adattamento LifeOS: {session.adaptation_note}
                     </p>
                   )}
 
                   {session.blocks.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {session.blocks.map((block, idx) => (
                         <span
                           key={`${session.id}-b-${idx}`}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${PHASE_BADGE[block.phase]}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs ${PHASE_BADGE[block.phase]}`}
                         >
                           {block.repeat && block.repeat > 1
                             ? `${block.repeat}x `
@@ -530,36 +537,36 @@ export function TrainingPlanPanel({
                   )}
 
                   {watchWorkout && isWatchOpen && (
-                    <div className="mt-2.5 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3">
+                    <div className="mt-3 rounded-[18px] bg-white p-3.5 shadow-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-semibold text-zinc-200">
+                        <span className="font-bold text-[#141414]">
                           Setup Fitbit Exercise — Pixel Watch 4
                         </span>
-                        <span className="text-zinc-400">
-                          Auto-Lap: {watchWorkout.watchSettings.autoLapKm} km • Avviso passo ±{watchWorkout.watchSettings.paceAlertBandSec}s/km
+                        <span className="font-mono text-[#66666E]">
+                          Auto-Lap: {watchWorkout.watchSettings.autoLapKm} km •
+                          Avviso passo ±
+                          {watchWorkout.watchSettings.paceAlertBandSec}s/km
                         </span>
                       </div>
                       <ol className="mt-2 space-y-1.5">
                         {watchWorkout.blocks.map((block, bIdx) => (
                           <li
                             key={`${session.id}-wb-${bIdx}`}
-                            className="rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-1.5 text-[11px]"
+                            className="rounded-xl bg-[#F5F5F0] px-3 py-2 text-[11px]"
                           >
-                            <div className="font-semibold text-zinc-100">
+                            <div className="font-bold text-[#141414]">
                               {bIdx + 1}.{" "}
                               {block.repetitions > 1
                                 ? `Ripeti ${block.repetitions}x:`
                                 : block.title}
                             </div>
-                            <ul className="mt-1 space-y-0.5 pl-3 text-zinc-300">
+                            <ul className="mt-1 space-y-0.5 pl-3 text-[#45454C]">
                               {block.steps.map((step, sIdx) => (
                                 <li key={`${session.id}-wb-${bIdx}-s-${sIdx}`}>
                                   • {step.title}:{" "}
                                   {step.completionGoal.type === "DISTANCE_METERS"
                                     ? `${(step.completionGoal.value / 1000).toFixed(step.completionGoal.value % 1000 === 0 ? 1 : 2)} km`
-                                    : step.completionGoal.value % 60 === 0
-                                      ? `${step.completionGoal.value / 60} min`
-                                      : `${Math.floor(step.completionGoal.value / 60)}'${String(step.completionGoal.value % 60).padStart(2, "0")}"`}
+                                    : `${Math.round(step.completionGoal.value / 60)} min`}
                                   {step.paceRangeMinKm
                                     ? ` • Passo ${step.paceRangeMinKm}`
                                     : ""}

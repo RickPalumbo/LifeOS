@@ -38,9 +38,9 @@ const CATEGORY_LABELS: Record<TodoCategory, string> = {
 };
 
 const PRIORITY_STYLES: Record<TodoPriority, string> = {
-  HIGH: "border-rose-500/40 bg-rose-500/12 text-rose-300",
-  MEDIUM: "border-amber-500/40 bg-amber-500/12 text-amber-300",
-  LOW: "border-zinc-700 bg-zinc-900 text-zinc-400",
+  HIGH: "bg-[#FCE3E5] text-[#9F2432]",
+  MEDIUM: "bg-[#F4D8BA] text-[#5C3D21]",
+  LOW: "bg-white text-[#55555C]",
 };
 
 const PRIORITY_LABELS: Record<TodoPriority, string> = {
@@ -250,18 +250,18 @@ export function TodosPanel({
   return (
     <section
       aria-label="Lista To-Do personale"
-      className="rounded-2xl border border-zinc-800/80 bg-[#18181B] p-5 shadow-xl shadow-black/40"
+      className="rounded-[28px] border border-black/[0.06] bg-white p-5 shadow-[0_8px_28px_rgba(20,20,20,0.04)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#CBE5F5] text-[#1E3A5F]">
             <CheckSquare className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-sm font-bold tracking-tight text-zinc-100">
+            <h3 className="text-sm font-bold tracking-tight text-[#141414]">
               To-Do &amp; Google Tasks
             </h3>
-            <p className="font-mono text-[11px] tabular-nums text-zinc-400">
+            <p className="font-mono text-[11px] tabular-nums text-[#66666E]">
               {openCount} da fare · {doneCount} completate
             </p>
           </div>
@@ -270,7 +270,7 @@ export function TodosPanel({
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+          className="inline-flex items-center gap-1 rounded-full bg-[#111111] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E]"
         >
           {showForm ? (
             <>
@@ -287,8 +287,8 @@ export function TodosPanel({
       </div>
 
       {googleTasksErrorHint && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+        <div className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FDF1E6] px-3.5 py-2.5 text-[11px] font-medium text-[#7C461B]">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{googleTasksErrorHint}</span>
         </div>
       )}
@@ -306,10 +306,10 @@ export function TodosPanel({
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id)}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
               filter === tab.id
-                ? "bg-zinc-100 text-zinc-950"
-                : "border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200"
+                ? "bg-[#111111] text-white"
+                : "bg-[#F5F5F0] text-[#55555C] hover:bg-[#EAEAE3]"
             }`}
           >
             {tab.label}
@@ -321,18 +321,18 @@ export function TodosPanel({
       {showForm && (
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="mt-4 space-y-3 rounded-xl border border-emerald-500/30 bg-zinc-950/80 p-4"
+          className="mt-4 space-y-3 rounded-[20px] bg-[#F5F5F0] p-4"
         >
           {googleTasksConnected && (
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-zinc-400">Salva su:</span>
+              <span className="font-semibold text-[#55555C]">Salva su:</span>
               <button
                 type="button"
                 onClick={() => setTarget("lifeos")}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                className={`rounded-full px-3 py-1 font-bold transition ${
                   target === "lifeos"
-                    ? "bg-emerald-500 text-zinc-950"
-                    : "border border-zinc-700 bg-zinc-900 text-zinc-300"
+                    ? "bg-[#111111] text-white"
+                    : "bg-white text-[#55555C]"
                 }`}
               >
                 LifeOS
@@ -340,10 +340,10 @@ export function TodosPanel({
               <button
                 type="button"
                 onClick={() => setTarget("google")}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                className={`rounded-full px-3 py-1 font-bold transition ${
                   target === "google"
-                    ? "bg-sky-500 text-zinc-950"
-                    : "border border-zinc-700 bg-zinc-900 text-zinc-300"
+                    ? "bg-[#111111] text-white"
+                    : "bg-white text-[#55555C]"
                 }`}
               >
                 Google Tasks
@@ -352,7 +352,7 @@ export function TodosPanel({
           )}
 
           <label className="block space-y-1 text-xs">
-            <span className="text-zinc-400">Titolo attività</span>
+            <span className="font-semibold text-[#55555C]">Titolo attività</span>
             <input
               type="text"
               maxLength={160}
@@ -360,7 +360,7 @@ export function TodosPanel({
               placeholder="Es. Ripassare appunti Analisi / Preparare scarpe"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-[#8E8E95] outline-none focus:border-[#111111]"
             />
           </label>
 
@@ -368,11 +368,11 @@ export function TodosPanel({
             {target === "lifeos" && (
               <>
                 <label className="space-y-1 text-xs">
-                  <span className="text-zinc-400">Categoria</span>
+                  <span className="font-semibold text-[#55555C]">Categoria</span>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as TodoCategory)}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 text-xs text-[#141414] outline-none focus:border-[#111111]"
                   >
                     {Object.entries(CATEGORY_LABELS).map(([k, lbl]) => (
                       <option key={k} value={k}>
@@ -383,11 +383,11 @@ export function TodosPanel({
                 </label>
 
                 <label className="space-y-1 text-xs">
-                  <span className="text-zinc-400">Priorità</span>
+                  <span className="font-semibold text-[#55555C]">Priorità</span>
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as TodoPriority)}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 text-xs text-[#141414] outline-none focus:border-[#111111]"
                   >
                     {Object.entries(PRIORITY_LABELS).map(([k, lbl]) => (
                       <option key={k} value={k}>
@@ -400,12 +400,12 @@ export function TodosPanel({
             )}
 
             <label className="space-y-1 text-xs">
-              <span className="text-zinc-400">Scadenza</span>
+              <span className="font-semibold text-[#55555C]">Scadenza</span>
               <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-2 font-mono text-xs text-[#141414] outline-none focus:border-[#111111]"
               />
             </label>
           </div>
@@ -413,7 +413,7 @@ export function TodosPanel({
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#111111] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#2A2A2E] disabled:opacity-60"
           >
             {isSaving && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -431,7 +431,7 @@ export function TodosPanel({
 
       {/* Combined List */}
       {visibleLocalTodos.length === 0 && visibleGoogleTasks.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-center text-xs text-zinc-400">
+        <div className="mt-4 rounded-[20px] bg-[#F5F5F0] p-4 text-center text-xs text-[#66666E]">
           Nessuna attività in questa vista.
         </div>
       ) : (
@@ -441,10 +441,8 @@ export function TodosPanel({
             return (
               <div
                 key={`gtask-${task.taskListId}-${task.id}`}
-                className={`flex items-start justify-between gap-2.5 rounded-xl border p-3 transition ${
-                  task.completed
-                    ? "border-zinc-800/60 bg-zinc-950/40 opacity-65"
-                    : "border-sky-500/25 bg-sky-950/15"
+                className={`flex items-start justify-between gap-2.5 rounded-[18px] p-3 transition ${
+                  task.completed ? "bg-[#F5F5F0] opacity-60" : "bg-[#CBE5F5]/60"
                 }`}
               >
                 <button
@@ -456,33 +454,33 @@ export function TodosPanel({
                       ? `Segna "${task.title}" come da fare`
                       : `Segna "${task.title}" come completato`
                   }
-                  className="mt-0.5 shrink-0 text-sky-400 transition hover:text-sky-300 disabled:opacity-40"
+                  className="mt-0.5 shrink-0 text-[#1E3A5F] transition hover:opacity-80 disabled:opacity-40"
                 >
                   {isBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : task.completed ? (
                     <CheckSquare className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <Square className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+                    <Square className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <p
-                    className={`text-xs font-medium leading-snug ${
+                    className={`text-xs font-semibold leading-snug ${
                       task.completed
-                        ? "line-through text-zinc-500"
-                        : "text-zinc-100"
+                        ? "line-through text-[#787880]"
+                        : "text-[#141414]"
                     }`}
                   >
                     {task.title}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                    <span className="rounded border border-sky-500/35 bg-sky-500/12 px-1.5 py-0.5 text-sky-300">
+                    <span className="rounded-full bg-white px-2 py-0.5 font-bold text-[#1E3A5F]">
                       Google Tasks
                     </span>
                     {task.dueDate && (
-                      <span className="text-zinc-400">
+                      <span className="text-[#55555C]">
                         entro {formatShortDate(task.dueDate)}
                       </span>
                     )}
@@ -494,7 +492,7 @@ export function TodosPanel({
                   onClick={() => void handleDeleteGoogle(task)}
                   disabled={isBusy}
                   aria-label={`Elimina ${task.title}`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-500 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#66666E] shadow-xs transition hover:bg-[#FCE3E5] hover:text-[#9F2432] disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -507,10 +505,8 @@ export function TodosPanel({
             return (
               <div
                 key={todo.id}
-                className={`flex items-start justify-between gap-2.5 rounded-xl border p-3 transition ${
-                  todo.completed
-                    ? "border-zinc-800/60 bg-zinc-950/40 opacity-65"
-                    : "border-zinc-800/90 bg-zinc-950/70"
+                className={`flex items-start justify-between gap-2.5 rounded-[18px] bg-[#F5F5F0] p-3 transition ${
+                  todo.completed ? "opacity-60" : ""
                 }`}
               >
                 <button
@@ -522,38 +518,38 @@ export function TodosPanel({
                       ? `Segna "${todo.title}" come da fare`
                       : `Segna "${todo.title}" come completato`
                   }
-                  className="mt-0.5 shrink-0 text-emerald-400 transition hover:text-emerald-300 disabled:opacity-40"
+                  className="mt-0.5 shrink-0 text-[#14532D] transition hover:opacity-80 disabled:opacity-40"
                 >
                   {isBusy ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : todo.completed ? (
                     <CheckSquare className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <Square className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+                    <Square className="h-4 w-4 text-[#66666E]" aria-hidden="true" />
                   )}
                 </button>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <p
-                    className={`text-xs font-medium leading-snug ${
+                    className={`text-xs font-semibold leading-snug ${
                       todo.completed
-                        ? "line-through text-zinc-500"
-                        : "text-zinc-100"
+                        ? "line-through text-[#787880]"
+                        : "text-[#141414]"
                     }`}
                   >
                     {todo.title}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                    <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-zinc-300">
+                    <span className="rounded-full bg-white px-2 py-0.5 font-bold text-[#45454C]">
                       {CATEGORY_LABELS[todo.category] ?? todo.category}
                     </span>
                     <span
-                      className={`rounded border px-1.5 py-0.5 ${PRIORITY_STYLES[todo.priority]}`}
+                      className={`rounded-full px-2 py-0.5 font-bold ${PRIORITY_STYLES[todo.priority]}`}
                     >
                       {PRIORITY_LABELS[todo.priority]}
                     </span>
                     {todo.due_date && (
-                      <span className="text-zinc-400">
+                      <span className="text-[#55555C]">
                         entro {formatShortDate(todo.due_date)}
                       </span>
                     )}
@@ -565,7 +561,7 @@ export function TodosPanel({
                   onClick={() => void handleDeleteLocal(todo.id)}
                   disabled={isBusy}
                   aria-label={`Elimina ${todo.title}`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-500 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-40"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#66666E] shadow-xs transition hover:bg-[#FCE3E5] hover:text-[#9F2432] disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
